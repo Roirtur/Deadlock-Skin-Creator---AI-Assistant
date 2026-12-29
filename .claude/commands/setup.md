@@ -16,6 +16,7 @@ The user's message: $ARGUMENTS
    Example: `--have steam deadlock "blender=D:/Apps/Blender 5.3" "csdk=E:/Reduced_CSDK_13"`. Use only what they said, never guess a path.
    Say in one short list how you understood it: has / doesn't have / not mentioned. Really unclear: ask one question and stop.
 3. Say in one line: the first time can take up to an hour (the CSDK is 1.7 GB), Windows may ask for permission a few times, and Blender must be closed.
+   Until the Python environment is there, Claude Code may show "hook failed" notices: that is the guard, which needs it. They stop by themselves.
 4. Run `powershell -ExecutionPolicy Bypass -File tools/setup.ps1 --have ...` in the background. What is already there is left alone. One part only: add
    `--only blender` (parts: programs, game, s2v, csdk, blender, mcp, skills, paths, style, test).
 5. For every line that isn't ok:

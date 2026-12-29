@@ -14,9 +14,9 @@ Only the game's own recordings, processed with DSP. No AI audio, no voice clonin
 
 ## Choosing the effect
 - Render 5-10 test lines (ping, pain, kill, ability, long line) with several presets (`tools/voice/render.py in.wav preset.json out.wav`);
-  the user picks by ear. Presets are JSON; every layer is optional and off when missing. Needed: seed, voice_db, tail_ms, fade_out_ms, peak_ceiling_dbtp.
+  the user picks by ear and types `/skin-next variant <number>`. Presets are JSON; every layer is optional and off when missing. Needed: seed, voice_db, tail_ms, fade_out_ms, peak_ceiling_dbtp.
   Layers: `voice` (pitch, formant, chorus, shimmer), `metal` (comb, ring), `shush` (whisper), `outer`
-  (choir, haze, ghost, echo, space); same input + same preset = same bytes.
+  (choir, haze, ghost, echo, space). A layer needs only its level; `render.py --help` lists what it uses for the rest. Same input + same preset = same bytes.
 - Deep voices: lowering the pitch by itself blurs short names. What helped: `keep_highs_hz` (consonants from the original), `crisp` pitch mode, octave
   layers low-passed (`high_cut_hz`), and `duck_db` (echo and hall step back while the voice speaks). Test clarity on about 10 pings with a small recognizer, under a minute.
 - One in-game test of one compiled line before the full batch.
@@ -24,7 +24,8 @@ Only the game's own recordings, processed with DSP. No AI audio, no voice clonin
 ## Batch
 - `tools/voice/batch.py --skin H/S --out <test folder>` renders everything with `voice.preset` plus per-line tweaks: the tail fits the
   free space after the speech (at most +150 ms), the fade never starts inside the speech, limiter ceiling -1.8 dBTP, lines under 0.4 s
-  measured padded and peak-matched. Masters go to `voice.masters` only with `--force` (they are what the release shipped).
+  measured padded and peak-matched. Without `--out` they go to `voice.masters`; what is there is only replaced with
+  `--force`. A run that was cut off goes on with `--resume`.
 - The compiler's MP3 encoder raised peaks by up to 2.5 dB: measure the DECODED compiled file, lower the ceiling of each file that ends
   above -1 dBTP by the overshoot + 0.3 dB (`voice.ceiling`, per file), render those again, repeat until all pass.
 - Targets: length unchanged; loudness = original +-1 LU; true peak <= -1 dBTP after encoding; loudness curve present in

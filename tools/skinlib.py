@@ -241,12 +241,30 @@ def long_paths():
 def compiled(p):
     """The compiled name of a source name: x.wav -> x.vsnd_c, x.vpcf -> x.vpcf_c; a compiled name stays."""
     stem, ext = os.path.splitext(p)
+    if p.startswith('panorama/images/') and ext in ('.png', '.psd'): return f'{stem}_{ext[1:]}.vtex_c'
     return p if ext.endswith('_c') else stem + '.vsnd_c' if ext in ('.wav', '.mp3') else p + '_c' if ext else p
 
 
 def game_index(skin):
     """Lowercased paths of the game VPK and the engine core VPK (references may resolve from either)."""
     return {p.lower() for k in ('vpk', 'core_vpk') if skin.get('game.' + k, None) for p in vpk_index(skin.game(k))}
+
+
+def loops(skin, stems):
+    """{game path without extension: True, False, or None when the game has no such sound}: does the game's own file loop? Its name doesn't tell."""
+    def one(s):
+        r = run([skin.tool('s2v'), '-i', skin.game('vpk'), '-f', s + '.vsnd_c', '-b', 'DATA'], timeout=60)
+        m = re.search(r'Loop\s*Start[^\d-]+(-?\d+)', r.stdout.decode('utf8', 'replace'), re.I); return int(m[1]) >= 0 if m else None
+    with ThreadPoolExecutor(4) as e: return dict(zip(stems, e.map(one, stems)))
+
+
+def elevenlabs_key():
+    """The user's own key: the variable ELEVENLABS_API_KEY, or that line in the file .env of the workspace. Never print it."""
+    k = os.environ.get('ELEVENLABS_API_KEY')
+    f = os.path.join(ROOT, '.env')
+    if not k and os.path.isfile(f):
+        m = re.search(r'^\s*(?:export\s+)?ELEVENLABS_API_KEY\s*=\s*["\']?([^"\'\s#]+)', read_text(f), re.M); k = m and m[1]
+    return k or None
 
 
 def never_edit(skin, path):

@@ -5,7 +5,9 @@
 DIR mirrors game paths (DIR/sounds/abilities/x/y.wav). FILES.txt holds game paths, one per line, with
 or without extension (a .vsnd_c line is mapped to its .wav source). For each file:
   1. copy the source into the addon (content side) at the same game path;
-     sounds whose name matches sounds.loop_regex get a WAV 'smpl' loop marker (start 0, end = last sample);
+     a sound whose original in the game loops gets a WAV 'smpl' loop marker (start 0, end = last sample); only a sound the game
+     doesn't have goes by its name (sounds.loop_regex); images (panorama/images/x.png) are named in panorama/image_compiler.vdata,
+     the only way the compiler takes them, and come out as x_png.vtex_c;
   2. delete the old compiled file (game side), so an old file can't pass for a new one;
   3. compile everything in one resourcecompiler run; log -> <skin>/reports/logs/compile_NAME.log;
   4. stop with an error if a compiled file is missing.
@@ -44,9 +46,16 @@ def with_loop(src):
     return b[:4] + struct.pack('<I', len(b) - 8) + b[8:]
 
 
-def out_ext(ext):
-    """compiled extension: a .wav becomes .vsnd_c, everything else gets _c"""
-    return '.vsnd_c' if ext == '.wav' else ext + '_c'
+IMAGES = ('.png', '.psd')
+MARK = '// written by tools/compile.py'
+
+
+def image_list(content, paths):
+    """Write the list the compiler reads images from; a list made by hand is kept as image_compiler.vdata.bak."""
+    f = os.path.join(content, 'panorama', 'image_compiler.vdata')
+    if os.path.isfile(f) and MARK not in L.read_text(f) and not os.path.exists(f + '.bak'): shutil.copy2(f, f + '.bak')
+    rows = '\n'.join(f'        panorama:"file://{{images}}/{p[len("panorama/images/"):]}",' for p in paths)
+    L.write_text(f, ENC.split('\n')[0] + f'\n{MARK}\n{{\n    generic_data_type = "panorama_image_list"\n    image_list =\n    [\n{rows}\n    ]\n}}\n'); return f
 
 
 def main():
@@ -57,7 +66,7 @@ def main():
     if a.addon and a.addon not in [skin.get('csdk.addon'), *(skin.get('csdk.extra_addons', None) or [])]: L.die(f'"{a.addon}" is not an addon of this skin: add it to csdk.extra_addons first')
     content, game = skin.addon('content', a.addon), skin.addon('game', a.addon)
     src = skin.rel(a.src) if not os.path.isabs(a.src) else a.src
-    loop = re.compile(skin.get('sounds.loop_regex', r'$^'))
+    rx = re.compile(skin.get('sounds.loop_regex', r'$^'))
     items = []
     lf = a.list if os.path.isfile(a.list) else skin.rel(a.list)
     if not os.path.isfile(lf): L.die(f'list file missing: {a.list}')
@@ -65,14 +74,19 @@ def main():
         p = line.strip().replace('\\', '/')
         if not p or p.startswith('#'): continue
         stem, ext = os.path.splitext(p)
+        m = re.fullmatch(r'(panorama/images/.+)_(png|psd)', stem)
+        if m and ext == '.vtex_c': stem, ext = m[1], '.' + m[2]
         ext = '.wav' if ext in ('', '.vsnd_c', '.vsnd') and stem.startswith('sounds/') else ext
         if ext.endswith('_c'): ext = ext[:-2]
         s = os.path.join(src, stem + ext)
         if not os.path.isfile(s): L.die(f'source missing: {s}')
         items.append((stem, ext, s))
+    snd = [stem for stem, ext, _ in items if ext == '.wav'] if a.encoding != 'voice' else []
+    has = L.loops(skin, snd) if snd else {}
+    loop = {s for s in snd if (has[s] if has[s] is not None else rx.search(s))}
     print(f'{len(items)} files, addon {content}')
     if a.dry_run:
-        for stem, ext, s in items[:10]: print('  ', s, '->', f'{content}/{stem}{ext}', '(loop)' if ext == '.wav' and loop.search(stem) else '')
+        for stem, ext, s in items[:10]: print('  ', s, '->', f'{content}/{stem}{ext}', '(loop)' if stem in loop else '')
         print('dry run: nothing written'); return
     with L.lock(os.path.join(L.TOOLS, '.cache', f"compile_{a.addon or skin.get('csdk.addon')}.lock"), wait=1800, what='another compile of this skin'):
         build(a, skin, items, content, game, loop)
@@ -86,21 +100,23 @@ def build(a, skin, items, content, game, loop):
     for stem, ext, s in items:
         d = os.path.join(content, stem + ext); os.makedirs(os.path.dirname(d), exist_ok=True)
         same = os.path.exists(d) and os.path.samefile(s, d)   # the source may already be in the addon
-        if ext == '.wav' and loop.search(stem):
+        if stem in loop:
             data = open(s, 'rb').read(); data = data if same and b'smpl' in data else with_loop(s)   # read before the file is opened for writing
             with open(d, 'wb') as f: f.write(data)
         elif not same: shutil.copyfile(s, d)
-        fl.append(d.replace('/', '\\'))
-        c = os.path.join(game, stem + out_ext(ext))
+        if ext not in IMAGES: fl.append(d.replace('/', '\\'))
+        c = os.path.join(game, L.compiled(stem + ext))
         if os.path.exists(c): os.remove(c)
+    pics = [stem + ext for stem, ext, _ in items if ext in IMAGES]
+    if pics: fl.append(image_list(content, pics).replace('/', '\\'))
     logs = os.path.join(skin.dir, 'reports', 'logs'); os.makedirs(logs, exist_ok=True)
     lst = os.path.join(logs, f'compile_{a.name}_files.txt'); open(lst, 'w').write('\n'.join(fl) + '\n')
     r = L.run([skin.csdk('compiler'), '-nop4', '-f', '-game', skin.csdk('game_dir'), '-filelist', lst], cwd=os.path.dirname(skin.csdk('compiler')))
     log = (r.stdout + r.stderr).decode(errors='replace'); open(os.path.join(logs, f'compile_{a.name}.log'), 'w', encoding='utf8').write(log)
     print('\n'.join(log.strip().split('\n')[-4:]))
-    miss = [stem for stem, ext, _ in items if not os.path.exists(os.path.join(game, stem + out_ext(ext)))]
+    miss = [stem + ext for stem, ext, _ in items if not os.path.exists(os.path.join(game, L.compiled(stem + ext)))]
     if miss: L.die(f'{len(miss)} compiled files missing, first: {miss[:5]}')
-    print('compiled', len(items))
+    print('compiled', len(items), f'({len(loop)} loops)' if loop else '')
 
 
 if __name__ == '__main__':

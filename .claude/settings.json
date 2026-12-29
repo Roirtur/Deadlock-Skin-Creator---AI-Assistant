@@ -1,12 +1,58 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(tools/.venv/Scripts/python.exe -B tools/steps.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/steps.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/names.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/names.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/setup_check.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/setup_check.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/new_skin.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/new_skin.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/stage.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/stage.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/refcheck.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/refcheck.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/vpk.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/vpk.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/compile.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/compile.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/trash.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/trash.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/style_reference.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/style_reference.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/selftest.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/selftest.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/sound/measure.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/sound/measure.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/sound/shared.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/sound/shared.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/voice/batch.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/voice/batch.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/voice/render.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/voice/render.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/particles/diff.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/particles/diff.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/model/check_vmdl.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/model/check_vmdl.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/model/dmx_counts.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/model/dmx_counts.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/model/stage_model.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/model/stage_model.py *)"
+    ]
+  },
   "hooks": {
     "UserPromptSubmit": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && P=tools/.venv/Scripts/python.exe; [ -x \"$P\" ] || P=$(command -v python || command -v py) || exit 0; \"$P\" -B .claude/hooks/skin_guard.py",
-            "timeout": 20
+            "command": "${CLAUDE_PROJECT_DIR}/tools/.venv/Scripts/python.exe",
+            "timeout": 20,
+            "args": [
+              "-B",
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/skin_guard.py"
+            ]
           }
         ]
       }
@@ -17,8 +63,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && P=tools/.venv/Scripts/python.exe; [ -x \"$P\" ] || P=$(command -v python || command -v py) || exit 0; \"$P\" -B .claude/hooks/skin_guard.py",
-            "timeout": 20
+            "command": "${CLAUDE_PROJECT_DIR}/tools/.venv/Scripts/python.exe",
+            "timeout": 20,
+            "args": [
+              "-B",
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/skin_guard.py"
+            ]
           }
         ]
       }

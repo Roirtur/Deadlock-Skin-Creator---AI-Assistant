@@ -19,11 +19,13 @@ PROGRAMS = [('Git', 'Git.Git', 'git'), ('ffmpeg', 'Gyan.FFmpeg', 'ffmpeg')]
 BLENDER_MIN = (5, 1)
 # add-ons the agents use: module name -> (label, where it comes from)
 EXTENSIONS = {'mio3_uv': 'Mio3 UV', 'mesh_data_transfer': 'MeshDataTransfer', 'ftw3dforge_image_projector': 'FTW3DForge Image Projector'}
-LEGACY = {'io_scene_valvesource2': ('Blender Source 2 Tools', 'FellOffFuji/BlenderSource2Tools', r'io_scene_valvesource2.*\.zip'),
-          'robust_weight_transfer': ('Robust Weight Transfer', 'sentfromspacevr/robust-weight-transfer', r'robust-weight-transfer.*\.zip')}
+# downloaded in exactly the version that was tried, and refused if the file differs. A new version: change address and SHA-256 together.
+PINNED = {'io_scene_valvesource2': ('Blender Source 2 Tools', 'https://github.com/FellOffFuji/BlenderSource2Tools/releases/download/3.3.1_2f/io_scene_valvesource2-331-2f.zip', '55e5b3a5b00c6c65669fa716253cdc0a00e08292a0598d22fbb23b2eb708faa1'),
+          'robust_weight_transfer': ('Robust Weight Transfer', 'https://github.com/sentfromspacevr/robust-weight-transfer/releases/download/v1.2.0/robust-weight-transfer-v1.2.0.zip', 'e11a037c54ffd0701fb2080c4cdacb4d25f8fce1f9a1df9f3fdb5ed1653fe4bc'),
+          'mcp': ('Blender MCP add-on', 'https://projects.blender.org/lab/blender_mcp/releases/download/v1.0.3/mcp-1.0.3.zip', 'a7a9da816192502e5a0a202a396444e266b47d8fc4f74ad4698048bd43040707')}
 SKILLS = ['blender-asset-qa', 'blender-character-rigging', 'blender-clothing', 'blender-core', 'blender-game-optimization', 'blender-hardsurface-modeling', 'blender-retopology-uv',
           'blender-sculpting', 'blender-texture-baking', 'orthographic-registration', 'source-part-segmentation', 'sound-effects']   # part of this repository
-MCP_REPO = 'https://projects.blender.org/lab/blender_mcp'
+MCP_REPO = 'https://projects.blender.org/lab/blender_mcp'; MCP_TAG = 'v1.0.3'
 CSDK_PAGE = 'https://deadlockmodding.pages.dev/modding-tools/csdk-13'
 CSDK_DRIVE = '1bAM-S06aLAzX6mUOVdkhCoznj7SvwMZC'   # used only if the page can't be read
 CSDK_EXE = 'game/bin/win64/resourcecompiler.exe'
@@ -59,7 +61,7 @@ def fetch(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=60)
 
 
-def download(url, out):
+def download(url, out, sha=None):
     os.makedirs(os.path.dirname(out), exist_ok=True); part = out + '.part'
     with fetch(url) as r, open(part, 'wb') as f:
         if 'text/html' in r.headers.get('Content-Type', ''): raise RuntimeError(f'{url} gave a web page, not a file')
@@ -68,6 +70,7 @@ def download(url, out):
             f.write(b); done += len(b)
             if size > 2e8 and done * 10 // size > tick: tick = done * 10 // size; print(f'          {tick * 10} % of {size / 1e9:.1f} GB', flush=True)
     if size and done != size: raise RuntimeError(f'{url}: got {done} of {size} bytes')
+    if sha and L.sha256(part) != sha: os.remove(part); raise RuntimeError(f'{url} is not the file this workflow was tried with (SHA-256 differs): not used')
     os.replace(part, out); return out
 
 
@@ -234,7 +237,7 @@ def do_blender(check):
     info = blender_info()
     if not info: say('ERROR', 'Blender add-ons', 'Blender did not start in the background'); return
     if tuple(info['version'][:2]) < BLENDER_MIN: say('NEEDS YOU', 'Blender', f"version {info['version'][0]}.{info['version'][1]} is too old, {BLENDER_MIN[0]}.{BLENDER_MIN[1]} or newer is needed: update it, or run setup without naming Blender and a new one is installed next to it"); return
-    want = {**{k: v for k, v in EXTENSIONS.items()}, **{k: v[0] for k, v in LEGACY.items()}, 'mcp': 'Blender MCP add-on'}; miss = [k for k in want if k not in info['addons']]
+    want = {**{k: v for k, v in EXTENSIONS.items()}, **{k: v[0] for k, v in PINNED.items()}}; miss = [k for k in want if k not in info['addons']]
     for k in want:
         if k not in miss: say('ok', 'add-on ' + want[k])
         elif check: say('MISSING', 'add-on ' + want[k])
@@ -250,10 +253,8 @@ def do_blender(check):
                 try:
                     if k in EXTENSIONS: run(b, '--background', '--online-mode', '--command', 'extension', 'install', '--sync', '--enable', k, timeout=300)
                     elif k == 'mcp':
-                        with fetch('https://projects.blender.org/api/v1/repos/lab/blender_mcp/releases?limit=5') as r: rel = json.load(r)
-                        url = next(a['browser_download_url'] for x in rel for a in x['assets'] if re.fullmatch(r'mcp-[\d.]+\.zip', a['name']))
-                        run(b, '--background', '--command', 'extension', 'install-file', '--repo', 'user_default', '--enable', download(url, t + '/mcp.zip'), timeout=300)
-                    else: zips.append(download(asset(*LEGACY[k][1:]), f'{t}/{k}.zip'))
+                        run(b, '--background', '--command', 'extension', 'install-file', '--repo', 'user_default', '--enable', download(PINNED[k][1], t + '/mcp.zip', PINNED[k][2]), timeout=300)
+                    else: zips.append(download(PINNED[k][1], f'{t}/{k}.zip', PINNED[k][2]))
                 except Exception as e: print('          ', want[k], e, flush=True)
             if zips: blender_info('install', *zips)
         info = blender_info() or info
@@ -269,7 +270,7 @@ def do_mcp(check):
     if check: say('MISSING', 'Blender MCP server', MCP_REPO); return
     d = L.norm(os.path.join(L.TOOLS, 'bin', 'blender_mcp'))
     if not os.path.isfile(d + '/mcp/pyproject.toml'):
-        code, out = run('git', 'clone', '--depth', '1', MCP_REPO + '.git', d)
+        code, out = run('git', 'clone', '--depth', '1', '--branch', MCP_TAG, MCP_REPO + '.git', d)
         if code: say('ERROR', 'Blender MCP server', out[-200:]); return
     if not shutil.which('uv'): winget('astral-sh.uv')
     code, out = run('uv', '--directory', d + '/mcp', 'sync', '--quiet')
@@ -283,8 +284,8 @@ def do_mcp(check):
 def do_skills(check):
     miss = [n for n in SKILLS if not os.path.isfile(os.path.join(L.ROOT, '.claude', 'skills', n, 'SKILL.md'))]
     say('ERROR' if miss else 'ok', 'skills', 'missing in .claude/skills: ' + ', '.join(miss) + ' (download the workflow again)' if miss else '')
-    if not (os.environ.get('ELEVENLABS_API_KEY') or any('ELEVENLABS_API_KEY' in open(f, encoding='utf8', errors='replace').read() for f in [os.path.join(L.ROOT, '.env')] if os.path.isfile(f))):
-        say('optional', 'ElevenLabs account', 'only for skins with generated sounds: install Node.js, then npx -y @elevenlabs/cli@latest onboard init (opens the sign-in page). Your own sound files work without it')
+    if not L.elevenlabs_key():
+        say('optional', 'ElevenLabs account', 'only for skins with generated sounds: make a key at elevenlabs.io (Developers > API keys) and write ELEVENLABS_API_KEY=<key> into the file .env in this folder yourself. Your own sound files work without it')
 
 
 def do_paths(check):

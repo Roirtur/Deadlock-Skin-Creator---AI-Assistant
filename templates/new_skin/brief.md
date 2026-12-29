@@ -26,7 +26,8 @@ bottom views; left = the hero's own left. For a video: which part matters.)
 - 
 
 ## Parts to change
-(what on the hero changes and into what: head, body, arms, clothes, gun, props. Say what stays as it is.)
+(what on the hero changes and into what: head, body, arms, clothes, gun, props. Say what stays as it is. "none" keeps the hero as it is,
+for a skin with only effects, sounds or voice)
 - 
 
 ## Effect ideas

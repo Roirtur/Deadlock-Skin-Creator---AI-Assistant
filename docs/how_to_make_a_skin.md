@@ -15,6 +15,7 @@ Fill in every section in plain words, no numbers; write "none" or "no" where it 
 **Style**: leave "Deadlock" and the skin looks like the game's own heroes. For any other look, describe it there and add pictures of it.
 
 ## 2. Start
+Open Blender first and leave it open, if the hero's looks change.
 Run `/skin-new <hero>/<skin>` again. Claude checks the brief, says which pictures would still help, and starts the first wave.
 
 ## 3. The four stops
@@ -25,12 +26,15 @@ Run `/skin-new <hero>/<skin>` again. Claude checks the brief, says which picture
 | 3 Test build | weights and textures, export, compile, everything goes into your game | play the hero |
 | 4 Release | the final VPK | import it into Deadlock Mod Manager, upload it |
 
-Effects, sounds and voice only run if your brief asks for them.
+Only what your brief asks for runs. A skin with only new sounds is fine, too.
 
 At every stop you get a few lines, what to look at, and the commands:
 - `/skin-next`: you approve everything shown; the next wave starts.
 - `/skin-fix "what to change"`: only that changes (and what is built on it), then you look again. You can add a new picture and name it in the text.
 - `/skin-status`: where the skin is and what's next.
+- `/skin-finish`: closes the skin when it is uploaded.
+
+A choice goes behind the command, for example `/skin-next variant 4` for the voice sample you like.
 
 You can `/clear` at any stop. In a new session name the skin once: `/skin-next <hero>/<skin>`. For another skin, use `/clear` or a new session first.
 

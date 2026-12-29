@@ -1,7 +1,7 @@
 """Keeps an agent that works on one skin away from every other custom skin, so its work is never a copy of an older one.
 
 Runs as a hook (.claude/settings.json), for the main session and all its subagents:
-- UserPromptSubmit: the user's own /skin-new, /skin-next, /skin-fix, /skin-status or /skin-open command sets this session's skin.
+- UserPromptSubmit: the user's own /skin-new, /skin-next, /skin-fix, /skin-status, /skin-finish or /skin-open command sets this session's skin.
   /skin-unlock (typed by the user) turns the guard off for this session, for work on the workflow itself. Claude can't do either.
 - PreToolUse: refuses a tool call that reads, lists or searches another skin's folder, its CSDK addon, _trash/, the mods
   installed in the game or Deadlock Mod Manager's store. Without a skin set, all custom skins are closed.
@@ -19,7 +19,8 @@ SEARCH = {'grep', 'egrep', 'fgrep', 'rg', 'ag', 'select-string', 'sls', 'findstr
 DEEP = {'find', 'tree', 'du', 'rg', 'ag', 'fd'}
 LISTS = {'ls', 'dir', 'gci', 'get-childitem', 'cp', 'copy', 'copy-item', 'mv', 'move', 'move-item', 'robocopy', 'xcopy', 'tar', 'zip', 'rsync', 'compress-archive',
          'cat', 'type', 'gc', 'get-content', 'cd', 'pushd', 'set-location', 'sl', 'head', 'tail', 'less', 'more', 'bat', 'explorer', 'start', 'ii', 'invoke-item', 'wc', 'stat'}
-COMMAND = re.compile(r'^\s*/(skin-(?:new|next|fix|status|open|unlock))\b(.*)', re.S)
+COMMAND = re.compile(r'^\s*/(skin-(?:new|next|fix|status|open|finish|unlock))\b(.*)', re.S)
+NO_TRASH = re.compile(r'''(?:--exclude(?:-dir)?[= ]|(?:-not|!) -path |:!|:\(exclude\)|(?:-g|--i?glob)[= ]!)['"]?(?:\./|\*/|\*\*/)?_trash(?:/\*{1,2})?(?![\w/])''')   # a search that leaves it out
 NAME = re.compile(r'(?<![\w/\\.-])([a-z0-9_]+)/([a-z0-9_]+)(?![\w/\\.-])')
 
 
@@ -69,7 +70,7 @@ def open_skins():
 
 def on_prompt(ev):
     text = ev.get('prompt') or ''
-    m = COMMAND.match(text) or re.search(r'<command-name>\s*/?(skin-(?:new|next|fix|status|open|unlock))\s*</command-name>(?:.*?<command-args>(.*?)</command-args>)?', text, re.S)
+    m = COMMAND.match(text) or re.search(r'<command-name>\s*/?(skin-(?:new|next|fix|status|open|finish|unlock))\s*</command-name>(?:.*?<command-args>(.*?)</command-args>)?', text, re.S)
     if not m: return
     sid = ev.get('session_id'); st = get(sid)
     if m[1] == 'skin-unlock': put(sid, dict(st, unlocked=True)); print('Skin guard: off for this session (the user unlocked it).'); return
@@ -77,6 +78,8 @@ def on_prompt(ev):
     if m[1] == 'skin-fix': args = re.sub(r'"[^"]*"|“[^”]*”', ' ', args)   # words inside the feedback never choose the skin
     names = [f'{a}/{b}' for a, b in NAME.findall(args.lower().replace('\\', '/')) if a not in SKIP]
     if m[1] != 'skin-new': names = [n for n in names if n in skins()]
+    if not names and m[1] == 'skin-new':
+        print('Skin guard: no skin chosen. Write /skin-new <hero>/<skin> with only lowercase letters, digits and _ (my_skin, not my-skin). Tell the user, start nothing.'); return
     if not names and st.get('skin'): return
     if not names: names = open_skins()
     if len(names) != 1:
@@ -138,10 +141,11 @@ class Guard:
         for v in ('LOCALAPPDATA', 'APPDATA'):
             if os.environ.get(v): extra.append(os.environ[v] + '/dev.stormix.deadlock-mod-manager')
         self.dirs += [norm(x).lower().rstrip('/') for x in extra]; self.trash = self.root + '/_trash'
+        self.deep = self.dirs + ([self.trash] if os.path.isdir(ROOT + '/_trash') else [])   # what a search through the workspace would run into
 
     def no(self, what): raise Refused(what)
 
-    def path(self, p, deep=False, listing=False):
+    def path(self, p, deep=False, listing=False, skip_trash=False):
         """Refuse an absolute path in a closed place, or (deep) a search that would run through one."""
         for d in self.dirs:
             if p == d or p.startswith(d + '/'): self.no(p)
@@ -149,7 +153,7 @@ class Guard:
             mine = f'{self.trash}/{self.active}' if self.active else None
             if not mine or not (p == mine or p.startswith(mine + '/')): self.no(p)
         if re.fullmatch(re.escape(self.root) + r'/reorg_manifest[^/]*', p): self.no(p)
-        if deep and any(d.startswith(p.rstrip('/') + '/') for d in self.dirs + [self.trash]):
+        if deep and any(d.startswith(p.rstrip('/') + '/') for d in self.deep if not (skip_trash and d == self.trash)):
             self.no(f'a search through {p} (it would run through other skins: name your skin folder, docs/, tools/ or another folder instead)')
         if listing and p != self.root and p.startswith(self.root + '/') and any(d.startswith(p + '/') for d in self.dirs[:len(self.others)]):
             self.no(p)
@@ -168,7 +172,7 @@ class Guard:
 
     def raw(self, text):
         """Another skin named anywhere in a command or script."""
-        t = re.sub(r'[\\/]+', '/', text).lower()
+        t = NO_TRASH.sub(' ', re.sub(r'[\\/]+', '/', text).lower())
         for s in self.others:
             if re.search(r'(?<![\w-])' + re.escape(s) + r'(?![\w-])', t): self.no(s)
             h, n = s.split('/')
@@ -202,6 +206,7 @@ class Guard:
             while seg and re.fullmatch(r'\w+=\S*|sudo|command|time|then|do|else|\$\w+|=|\.', seg[0]): seg = seg[1:]
             if not seg: continue
             verb = os.path.basename(seg[0]).lower().removesuffix('.exe'); args = seg[1:]
+            skip = bool(NO_TRASH.search(' '.join(seg)))
             flags = [x for x in args if x.startswith('-')]; words = [x for x in args if not x.startswith('-')]
             low = [f.lower() for f in flags]; known = verb in LISTS | SEARCH | DEEP
             if verb == 'git' and words[:1] == ['grep']: continue   # git only knows the shared workflow files
@@ -223,7 +228,8 @@ class Guard:
                     self.wild(w, cwd)
                     if deep: self.path(absolute(re.split(r'[^/]*[*?\[]', w)[0] or '.', cwd), deep=True)
                     continue
-                self.path(absolute(w, cwd), deep=deep, listing=known)
+                if NO_TRASH.search(' ' + w): continue
+                self.path(absolute(w, cwd), deep=deep, listing=known, skip_trash=skip)
             if verb in ('cd', 'pushd', 'set-location', 'sl') and words: cwd = absolute(words[-1], cwd)
 
     def check(self, tool, inp, cwd):

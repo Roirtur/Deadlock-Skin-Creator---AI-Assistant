@@ -28,7 +28,7 @@
   "hero_regex": "sounds/(abilities|weapons|player/\\w+)/{{HERO}}/",
   "hero_events": "hero/{{HERO}}.vsndevts",
   "event_prefix": "",
-  "loop_regex": "_lp$",
+  "loop_regex": "(_lp|_loop)(_?\\d+)?$",
   "sources_v1": null,
   "sources_v3": null
  },

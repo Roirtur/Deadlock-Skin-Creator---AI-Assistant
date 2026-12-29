@@ -7,8 +7,8 @@ model, textures, effects and sounds, and puts a test build into your game.
 
 ## Start
 
-1. **Download** the zip and unzip it to a short path, for example `C:\DeadlockSkins`.
-2. **Open that folder in Claude Code.**
+1. **Download** the zip and unzip it into its own new folder with a short path, for example `C:\DeadlockSkins`.
+2. **Open that folder in Claude Code**: the one with `CLAUDE.md` in it.
 3. **Set up.** Say what you already have and where, so nothing is installed twice:
    ```
    /setup I have Steam and Deadlock. Blender is in D:\Apps\Blender 5.3. I don't have the rest.
@@ -28,7 +28,8 @@ You look at the result four times: the plans, the shapes and sounds, a test buil
 ## You need
 
 - Windows 10 or 11 and about 20 GB of free space
-- Claude Code with a paid plan or API key
+- [Git for Windows](https://git-scm.com/downloads/win) is best installed first; without it `/setup` gets it
+- Claude Code with a paid plan or API key (a whole skin uses a lot of it: see [What it costs](docs/details.md#what-it-costs))
 - a Steam account with access to Deadlock
 
 `/setup` gets the rest: Blender and its add-ons, the CSDK, Source2Viewer, Deadlock Mod Manager and more.

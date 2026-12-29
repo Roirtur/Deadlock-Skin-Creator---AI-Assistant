@@ -18,6 +18,8 @@ REQUIRED = ['schema', 'hero', 'skin', 'display_name', 'csdk.addon', 'release']
 PATH_KEYS = ['model.blend', 'model.base_blend', 'model.anim_test_blend', 'model.export', 'model.game_original', 'sounds.sources_v1',
              'sounds.sources_v3', 'voice.files', 'voice.preset', 'voice.batch', 'voice.ceiling', 'voice.masters', 'voice.originals', 'effects.dir']
 
+MADE_LATER = ('voice.masters', 'voice.ceiling')   # named before the voice step fills them
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -42,7 +44,9 @@ def main():
     for k in PATH_KEYS:
         v = skin.get(k, None)
         if v in (None, ''): warn.append(f'{k} not set yet'); continue
-        (ok if os.path.exists(skin.rel(v)) else err).append(f'{k}: {v}')
+        if os.path.exists(skin.rel(v)): ok.append(f'{k}: {v}')
+        elif k in MADE_LATER and not (skin.get('release', {}) or {}).get('current'): warn.append(f'{k}: {v} is not made yet')
+        else: err.append(f'{k}: {v}')
     ad = skin.addon('content') if skin.get('csdk.addon', None) else None
     if ad: (ok if os.path.isdir(ad) else warn).append(f'CSDK addon {ad}' + ('' if os.path.isdir(ad) else ' does not exist yet (create it in the CSDK)'))
     r = skin.get('release', {}) or {}
@@ -69,7 +73,9 @@ def main():
         for s in steps:
             sid = s.get('id', '?')
             pr = s.get('prompt') or sid
-            if not os.path.isfile(os.path.join(tdir, f'{pr}.md')): err.append(f'step {sid}: no prompt templates/steps/{pr}.md')
+            if sid == 'model_04_regions':   # holds the place until the plan names the body regions
+                if any(x.get('id') == 'model_03_plan' and ST.finished(x) for x in steps): err.append('the plan is finished but names no body regions: tools/steps.py regions ...')
+            elif not os.path.isfile(os.path.join(tdir, f'{pr}.md')): err.append(f'step {sid}: no prompt templates/steps/{pr}.md')
             if s.get('status') not in sts: err.append(f'step {sid}: status "{s.get("status")}" not in {sts}')
         run = [ST.lane(steps, s) for s in steps if s.get('status') == 'running']
         (ok if len(set(run)) == len(run) else err).append(f'steps: {len(steps)} listed, running lanes: {run or "none"} (one step per lane)')

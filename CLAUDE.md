@@ -8,7 +8,7 @@ Skins are made from the user's reference images and the original hero: the hero 
    Not named: run `tools/steps.py list` (names and state only) and ask.
 2. Read that skin's `SKIN.md` (handoff: design, decisions, skin-specific rules, accepted misses, releases), then the end of its `progress.md`.
 3. Run `tools/.venv/Scripts/python.exe -B tools/setup_check.py --skin <hero>/<skin>`: it must report 0 errors before work starts.
-4. Read the guide in `docs/` for the area you work on, and `docs/lessons.md`.
+4. Only if you do a step yourself: read the guide in `docs/` for that area, and `docs/lessons.md`. When you lead the agents, they read them, not you.
 5. If you were started as one of the agents in `.claude/agents/`: skip this list and follow your brief.
 
 ## Other skins are closed
@@ -40,19 +40,21 @@ Skins are made from the user's reference images and the original hero: the hero 
 1. The user fills `<hero>/<skin>/brief.md` (form: `templates/new_skin/brief.md`, plain words, no numbers) and adds images and videos.
 2. `/skin-new <hero>/<skin>`: checks the brief, writes the step list, runs wave 1, stops.
 3. `/skin-next`: approves what was shown, runs the next wave, stops. `/skin-fix "<text>"`: changes what the user names, stops.
-   `/skin-status`: where the skin is. Recipes: `.claude/commands/`; user guide: `docs/how_to_make_a_skin.md`.
+   `/skin-status`: where the skin is. `/skin-finish`: closes it. Recipes: `.claude/commands/`; user guide: `docs/how_to_make_a_skin.md`.
 4. Waves: 1 plans · 2 shapes and sounds · 3 test build in the game · 4 release. In a wave each lane has one agent: two `skin-modeler`s, `skin-effects`,
    `skin-sound`, `skin-integrator`. The main session only leads: it starts them, checks their results, writes progress.md and talks to the user.
 5. The step list in skin.json is changed only with `tools/steps.py`, and only the main session starts and finishes steps. Rules for all steps:
    `templates/steps/README.md`.
 6. At each stop: a few plain renders, files to listen to or a test build, a few lines on what was done and any problem, then the footer of the command
    files ("Waiting for you / Look at / Commands"). No HTML pages, review files or long reports.
-7. A skin whose `skin.json` has `"status": "finished"` is closed: change none of its files unless the user reopens it.
+7. A skin whose `skin.json` has `"status": "finished"` is closed: change none of its files unless the user opens it again
+   (`/skin-finish <hero>/<skin> undo`).
 
 ## Standing rules
 - **Fix your own misses without asking.** If you find a miss in your own earlier work (any stage), fix it in the same run,
   as long as it stays within the targets and touches only the skin's own hero-only visual or sound files. Approved files may
-  change when the fix needs it. List every changed file with old and new SHA-256 and say why.
+  change when the fix needs it. Files the user had already approved: write old and new SHA-256 and why
+  into `reports/changed_files.md` of the skin, and say it in one line.
 - **Exception for sounds:** ask before replacing a sound the user approved by ear, unless the task marks it for replacement.
 - Stop and ask only when a fix changes the look the user asked for, touches gameplay or the game folder, or when a check can't be run.
 - Read-only unless the task says otherwise: the game folder (`game.root` in tools/defaults.local.json), each skin's `reference/`

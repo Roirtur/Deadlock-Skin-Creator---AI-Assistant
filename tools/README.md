@@ -14,7 +14,7 @@ Every value that belongs to a skin comes from `<hero>/<skin>/skin.json`; shared 
 | `names.py` | The next free name for a .blend file, a test build or a release. The only place that decides numbers |
 | `trash.py` | Moves files to the trash folder and writes down why. Refuses files that must stay |
 | `vpk.py` | `index` (game VPK paths), `list` (CRC + size per file), `extract` (game or any VPK, `--decompile`), `pack` (stage -> VPK, never overwrites), `compare` (SHA-256 of every inner file) |
-| `compile.py` | Copies sources into the CSDK addon, loop markers, voice `encoding.txt`, runs resourcecompiler, log, missing-output check |
+| `compile.py` | Copies sources into the CSDK addon, loop markers as in the game's own files, the list images need, voice `encoding.txt`, runs resourcecompiler, log, missing-output check |
 | `stage.py` | New stage = base stage + compiled files; checks everything first, all or nothing; never overwrites; prints changed/added |
 | `refcheck.py` | References inside a stage resolved in the stage or the game; never_edit files flagged |
 | `install.py` | Puts a test build into the game, takes it out, shows clashes with other mods. Touches only its own file |
@@ -26,7 +26,8 @@ Every value that belongs to a skin comes from `<hero>/<skin>/skin.json`; shared 
 | `model/dmx_counts.py` | Vertices, triangles and distinct triangles of mesh DMX files (background Blender): the import and export-test check |
 | `model/render_heroes.py` | The renders of the style reference (called by `style_reference.py`) |
 | `particles/kv3.py`, `particles/diff.py` | KV3 reader / short printer; structural diff of two .vpcf |
-| `sound/measure.py` | Length, LUFS (with 0.4 s padding), true peak, start, last sample (ffmpeg) |
+| `sound/measure.py` | Length, whether the original loops, LUFS (with 0.4 s padding), true peak, start, last sample (ffmpeg) |
+| `sound/generate.py` | One sound effect from the user's own ElevenLabs account; `--check` says if a key is there |
 | `sound/shared.py` | Which events and heroes use each of the hero's sound files; never-played files |
 | `voice/render.py`, `voice/batch.py` | DSP voice effect from a preset; batch over the skin's voice lines with per-file ceilings |
 

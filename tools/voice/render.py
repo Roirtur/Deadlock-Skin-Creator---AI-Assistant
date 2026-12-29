@@ -78,11 +78,19 @@ def echo(x,p):
 def delay(x,ms): d=min(int(ms*SR/1000),len(x)); return np.r_[np.zeros(d),x[:len(x)-d]]
 def write(p,x):
     with wave.open(p,'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(np.clip(np.round(x*32767),-32768,32767).astype('<i2').tobytes())
+# what a layer uses for every value its preset leaves out: turning a layer on needs only its level (level_db, chorus_db, shimmer_db, comb_db, ring_db)
+DEFAULTS=dict(voice=dict(pitch_semitones=0,formant_semitones=0,chorus_db=None,chorus_voices_ms_depth_hz=[[14,2.5,.6],[21,3,.4],[28,2,.8]],shimmer_db=None,shimmer_semitones=12),
+    metal=dict(comb_db=None,comb_ms=[4.3,6.1,7.9],feedback=.7,damping=.3,shush_into_comb=0,low_cut_hz=200,high_cut_hz=7000,ring_db=None,ring_hz=60),
+    shush=dict(level_db=None,formant_depth=1.,follow=1.,release_ms=60,low_hz=500,high_hz=9000),
+    choir=dict(semitones=-12,formant_semitones=0,delay_ms=12,level_db=-9),haze=dict(smear_frames=24,low_cut_hz=200),ghost=dict(rt_s=.8,damping=.5,low_cut_hz=250),
+    echo=dict(ms=140,repeats=3,drop_db=6,low_cut_hz=200,high_cut_hz=4000),space=dict(rt_s=1.2,predelay_ms=15,damping=.5,low_cut_hz=200))
+def full(k,v):
+    """a layer with its missing values filled in; None or {} stays off"""
+    return {**DEFAULTS[k],**v} if v else v
 def render(src,P,out):
     x=load(src)[0][:,0]; n0=len(x); n=n0+int(P['tail_ms']*SR/1000); x=np.pad(x,(0,n-n0)); info={}
     # every layer is optional; one that is missing is off (older presets call the first one "alien")
-    al={'pitch_semitones':0,'formant_semitones':0,'chorus_db':None,'shimmer_db':None,**(P.get('voice') or P.get('alien') or {})}
-    me={'comb_db':None,'ring_db':None,**(P.get('metal') or {})}; sh={'level_db':None,**(P.get('shush') or {})}
+    al={**DEFAULTS['voice'],**(P.get('voice') or P.get('alien') or {})}; me={**DEFAULTS['metal'],**(P.get('metal') or {})}; sh={**DEFAULTS['shush'],**(P.get('shush') or {})}
     v=formant(shift(x,al['pitch_semitones'],al.get('crisp',False)),al['formant_semitones'])
     if P.get('keep_highs_hz'): k=butter(4,P['keep_highs_hz'],'lp',fs=SR,output='sos'); v=sosfiltfilt(k,v)+(x-sosfiltfilt(k,x))      # consonants from the untouched recording
     v=hp(v,70); v=v+lp(v,P['warmth']['below_hz'],1)*(lin(P['warmth']['db'])-1) if P.get('warmth') else v; v=v+hp(v,P['clarity']['above_hz'],1)*(lin(P['clarity']['db'])-1) if P.get('clarity') else v; ref=rms(v)
@@ -98,7 +106,7 @@ def render(src,P,out):
         z=v+(w*me['shush_into_comb'] if w is not None else 0)
         add('metal',lp(hp(sum(comb(z,d,me['feedback'],me['damping'])*(-1)**i for i,d in enumerate(me['comb_ms'])),me['low_cut_hz']),me['high_cut_hz']),me['comb_db'])
     if me['ring_db'] is not None: add('ring',hp(v*np.sin(2*np.pi*me['ring_hz']*np.arange(n)/SR),120),me['ring_db'])
-    X=P.get('outer',{})      # round 2 layers; absent in presets 01-08, so those render exactly as before
+    X={k:[full(k,c) for c in v] if k=='choir' else full(k,v) for k,v in (P.get('outer') or {}).items()}      # round 2 layers; absent in presets 01-08, so those render exactly as before
     for i,c in enumerate(X.get('choir',[])): add(f'choir{i+1}',(lambda z:lp(z,c['high_cut_hz'],4) if c.get('high_cut_hz') else z)(delay(formant(shift(v,c['semitones']),c['formant_semitones']),c['delay_ms'])),c['level_db'])
     if X.get('haze'): add('haze',haze(v,X['haze'],P['seed']+1),X['haze']['level_db'])
     if X.get('ghost'): add('ghost',ghost(v+(w if w is not None else 0),X['ghost'],P['seed']+2),X['ghost']['level_db'])
@@ -112,4 +120,6 @@ def render(src,P,out):
         if abs(e)<.05: break
         g+=e
     info.update(gain_db=round(g,2),limiter_max_db=round(float(-gr.min()),1),lufs_error=round(-e,2)); return info
-if __name__=='__main__': print(json.dumps(render(sys.argv[1],json.load(open(sys.argv[2])),sys.argv[3])))
+if __name__=='__main__':
+    if len(sys.argv)!=4: print(__doc__+'\nLayers and what they use when a value is left out:\n'+json.dumps(DEFAULTS,indent=1)); sys.exit(0 if '--help' in sys.argv or '-h' in sys.argv else 1)
+    print(json.dumps(render(sys.argv[1],json.load(open(sys.argv[2])),sys.argv[3])))

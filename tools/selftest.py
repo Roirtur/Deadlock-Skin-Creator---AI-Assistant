@@ -2,7 +2,7 @@
 
   selftest.py        exit code 1 if anything fails
 
-Covers new_skin.py, names.py, steps.py, stage.py, vpk.py pack, install.py and the skin guard, with the mistakes they must survive.
+Covers new_skin.py, setup_check.py, names.py, steps.py, stage.py, compile.py (plan only), vpk.py pack, install.py, the sound and voice tools and the skin guard, with the mistakes they must survive.
 Run it after any change to tools/ or .claude/hooks/. Needs /setup done (the hero list comes from the installed game).
 """
 import json, os, shutil, subprocess, sys, tempfile
@@ -21,6 +21,9 @@ def main():
     tmp = tempfile.mkdtemp(prefix='skin selftest '); W = os.path.join(tmp, 'ws')  # the space in the path is on purpose
     try:
         shutil.copytree(HERE, W + '/tools', ignore=shutil.ignore_patterns('.venv*', 'bin', '__pycache__'))
+        for p in (REPO + '/.claude/settings.json',):  # the hook must start without any shell, and each allowed tool must exist
+            c = json.load(open(p, encoding='utf8')); hk = [h for e in c['hooks'].values() for g in e for h in g['hooks']]; ok('hook runs without a shell', all(h.get('args') and h['command'].endswith('python.exe') for h in hk), hk)
+            al = {x.split(' -B ')[1].split(' ')[0] for x in c['permissions']['allow']}; ok('allowed tools exist', al and all(os.path.isfile(f'{REPO}/{x}') for x in al), al); ok('nothing risky is allowed', not [x for x in al if any(b in x for b in ('install', 'setup.py', 'generate'))], al)
         shutil.copytree(REPO + '/templates', W + '/templates'); shutil.copytree(REPO + '/.claude/hooks', W + '/.claude/hooks')
         sys.path.insert(0, HERE); import skinlib; d = skinlib.defaults()
         for k in ('s2v', 'python'): d[k] = d[k] if os.path.isabs(d[k]) else os.path.join(REPO, d[k])
@@ -88,18 +91,57 @@ def main():
         # steps
         s = lambda *a: t('steps', a[0], '--skin', 'haze/two', *a[1:]); rd = lambda: [x['id'] for x in json.loads(s('ready').stdout)]
         go = lambda *ids: [s(c, i) for i in ids for c in ('start', 'finish')]
-        ok('init', s('init', '--areas', 'effects,sounds,voice').returncode == 0); ok('starts with the extraction', rd() == ['game_01_extract'], rd()); ok('order is kept', clean(s('start', 'model_03_plan')))
-        go('game_01_extract'); ok('three lanes at once', rd() == ['model_01_setup', 'effects_01_inventory', 'sounds_01_plan'], rd()); go('model_01_setup', 'effects_01_inventory', 'sounds_01_plan', 'voice_01_preview', 'model_02_dmx_test', 'model_03_plan')
-        ok('stops for the user', rd() == [] and 'CHECKPOINT 1' in s('status').stdout, s('status').all); s('regions', 'head and helmet=model_a', 'legs and feet=model_b'); s('approve')
+        ok('init needs an area', clean(s('init'))); ok('init', s('init', '--areas', 'model,effects,sounds,voice').returncode == 0)
+        r = t('setup_check', '--skin', 'haze/two'); ok('a new skin passes the check right after init', r.returncode == 0, r.all); ok('starts with the extraction', rd() == ['game_01_extract'], rd()); ok('order is kept', clean(s('start', 'model_03_plan')))
+        go('game_01_extract'); ok('three lanes at once', rd() == ['model_01_setup', 'effects_01_inventory', 'sounds_01_plan'], rd()); go('model_01_setup', 'effects_01_inventory', 'sounds_01_plan', 'voice_01_preview', 'model_02_dmx_test'); s('start', 'model_03_plan'); r = s('finish', 'model_03_plan'); ok('no plan without body regions', clean(r) and 'regions' in r.all, r.all)
+        s('regions', 'head and helmet=model_a', 'legs and feet=model_b'); s('finish', 'model_03_plan')
+        ok('stops for the user', rd() == [] and 'CHECKPOINT 1' in s('status').stdout, s('status').all); s('approve')
         ok('wave 2', rd() == ['model_04_1_head', 'model_04_2_legs', 'sounds_02_make'], rd())
         with ThreadPoolExecutor(3) as ex: list(ex.map(lambda i: s('start', i), rd()))
         ok('parallel writes all kept', sum(x['status'] == 'running' for x in cfg('haze/two')['steps']) == 3); ok('approve refused while running', clean(s('approve')))
         [s('finish', i) for i in ('model_04_1_head', 'model_04_2_legs', 'sounds_02_make')]; go('model_07_gun', 'effects_02_models_sprites_icons', 'effects_03_particles', 'voice_02_apply', 'model_08_fit_pass'); s('approve')
+        r = s('reopen', 'model_07_gun', '--dry'); ok('a gun fix leaves the effects alone', r.returncode == 0 and 'effects' not in r.stdout and 'model_08_fit_pass' in r.stdout, r.all); ok('--dry changes nothing', not [x for x in cfg('haze/two')['steps'] if x['id'] == 'model_07_gun' and x['status'] != 'done'])
+        go('model_09_weights'); s('reopen', 'sounds_02_make'); go('sounds_02_make'); r = s('status').stdout.splitlines()[-1]; s('approve'); z = {x['id']: x['status'] for x in cfg('haze/two')['steps']}
+        ok('approve covers only the wave that was shown', z['sounds_02_make'] == 'done' and z['model_09_weights'] == 'waiting for user' and 'weights' not in r, (r, z)); s('reopen', 'model_09_weights')
         ok('weights and textures together', rd() == ['model_09_weights', 'model_10_uvs_textures', 'sounds_03_compile'], rd()); go(*rd()); go('model_11_final_export', 'model_12_first_build'); r = s('reopen', 'model_10_uvs_textures')
         ok('a fix redoes what is built on it', [x['id'] for x in cfg('haze/two')['steps'] if x['status'] == 'todo'] == ['model_10_uvs_textures', 'model_11_final_export', 'model_12_first_build', 'release_01_final'], r.all)
-        r = t('steps', 'set', '--skin', 'haze/two', 'voice.preset', 'source/a.json'); ok('set', cfg('haze/two')['voice']['preset'] == 'source/a.json', r.all); ok('model only', t('steps', 'init', '--skin', 'haze/three').returncode == 0)
+        r = t('steps', 'set', '--skin', 'haze/two', 'voice.preset', 'source/a.json'); ok('set', cfg('haze/two')['voice']['preset'] == 'source/a.json', r.all); ok('model only', t('steps', 'init', '--skin', 'haze/three', '--areas', 'model').returncode == 0)
         r = t('setup_check', '--skin', 'haze/two'); ok('setup_check finds a missing file', r.returncode == 1 and 'voice.preset' in r.stdout, r.all)
         t('steps', 'set', '--skin', 'haze/two', 'voice.preset', 'null'); r = t('setup_check', '--skin', 'haze/two'); ok('setup_check', r.returncode == 0, r.all)
+        t('steps', 'set', '--skin', 'haze/two', 'voice.masters', 'source/voice/masters'); r = t('setup_check', '--skin', 'haze/two'); ok('a voice step cut off early blocks nothing', r.returncode == 0 and 'not made yet' in r.stdout, r.all)
+        t('new_skin', '--hero', 'haze', '--skin', 'snd'); x = lambda *a: t('steps', a[0], '--skin', 'haze/snd', *a[1:]); x('init', '--areas', 'sounds'); y = [i['id'] for i in cfg('haze/snd')['steps']]
+        ok('a sound skin has no 3D work', y == ['game_01_extract', 'sounds_01_plan', 'sounds_02_make', 'sounds_03_compile', 'model_12_first_build', 'release_01_final'], y); ok('close waits for the end', clean(x('close')))
+        while r := json.loads(x('ready').stdout or '[]') or ('CHECKPOINT' in x('status').stdout and 'ask'):
+            if r == 'ask': x('approve')
+            else: [x(c, i['id']) for i in r for c in ('start', 'finish')]
+        ok('it runs to the end', 'every step is done' in x('status').stdout, x('status').all); r = x('close'); ok('close', r.returncode == 0 and clean(x('reopen', 'sounds_01_plan')), r.all); ok('open again', x('unclose').returncode == 0 and x('reopen', 'sounds_01_plan').returncode == 0)
+        os.makedirs(W + '/haze/brief'); r = x('status'); r = t('steps', 'status', '--skin', 'haze/brief'); ok('status with only a brief', r.returncode == 0 and 'brief' in r.stdout, r.all); ok('ready with only a brief', t('steps', 'ready', '--skin', 'haze/brief').stdout.strip() == '[]')
+        r = t('new_skin', '--check', '--hero', 'hase', '--skin', 'a'); ok('names are checked first', clean(r) and 'haze' in r.all, r.all); r = t('new_skin', '--check', '--hero', 'haze', '--skin', 'abc'); ok('--check makes nothing', r.returncode == 0 and not os.path.exists(W + '/haze/abc'), r.all)
+
+        # sounds and images
+        import numpy as np, wave
+        def tone(p, sec=.5):
+            os.makedirs(os.path.dirname(p), exist_ok=True); n = int(44100 * sec); w = wave.open(p, 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes((np.sin(np.arange(n) * .05) * 9000).astype('<i2').tobytes()); w.close()
+        Z = W + '/haze/snd'; lp, no_lp, mine = 'sounds/abilities/hornet/vindicta_familiar_debuff_lp_01', 'sounds/ui/ui_shop_panel_page_04', 'sounds/abilities/haze/my_new_loop'
+        for i in (lp, no_lp, mine): tone(f'{Z}/source/sounds/final/{i}.wav')
+        r = t('sound/measure', 'source/sounds/final', '--skin', 'haze/snd', '--json'); m = {k.split('/final/')[1][:-4]: v for k, v in json.loads(r.stdout or '{}').items()}; ok('measure', r.returncode == 0 and abs(m[lp]['dur'] - .5) < .01, r.all)
+        ok('loops come from the game, not the name', (m[lp]['loops'], m[no_lp]['loops'], m[mine]['loops']) == (True, False, None), m); ok('measure without files', clean(t('sound/measure', 'none.wav')))
+        os.makedirs(Z + '/source/sounds/final/panorama/images/heroes'); open(Z + '/source/sounds/final/panorama/images/heroes/a.png', 'w').close(); open(Z + '/work/l.txt', 'w').write('\n'.join((lp, no_lp + '.vsnd_c', mine, 'panorama/images/heroes/a_png.vtex_c')))
+        r = t('compile', '--skin', 'haze/snd', '--src', 'source/sounds/final', '--list', 'work/l.txt', '--name', 'x', '--dry-run'); ls = r.stdout.splitlines(); ok('compile plan: loops and images', r.returncode == 0 and [x.endswith('(loop)') for x in ls[1:5]] == [True, False, True, False] and 'a.png ->' in ls[4], r.all)
+        r = subprocess.run([sys.executable, '-B', W + '/tools/sound/generate.py', '--check'], capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != 'ELEVENLABS_API_KEY'}); ok('no key: plain message', r.returncode == 1 and '.env' in r.stderr and 'Traceback' not in r.stderr, r.stderr)
+
+        # voice
+        V = Z + '/source/voice'; os.makedirs(V); base = dict(seed=1, voice_db=0, tail_ms=0, fade_out_ms=20, peak_ceiling_dbtp=-1.8); vo = ['sounds/vo/haze/a', 'sounds/vo/haze/b']
+        tone(tmp + '/v.wav'); P = dict(chorus=dict(voice=dict(chorus_db=-6, shimmer_db=-12)), metal=dict(metal=dict(comb_db=-6, ring_db=-9)), shush=dict(shush=dict(level_db=-9)), outer=dict(outer=dict(choir=[dict(semitones=-5)], haze=dict(level_db=-12), ghost=dict(level_db=-12), echo=dict(level_db=-9), space=dict(level_db=-9))))
+        for k, v in P.items(): json.dump({**base, **v}, open(f'{tmp}/{k}.json', 'w'))
+        with ThreadPoolExecutor(4) as ex:
+            for k, r in zip(P, ex.map(lambda k: t('voice/render', tmp + '/v.wav', f'{tmp}/{k}.json', f'{tmp}/{k}.wav'), P)): ok('a layer with only its level: ' + k, r.returncode == 0, r.all)
+        ok('render --help', t('voice/render', '--help').returncode == 0)
+        for i in vo: tone(f'{Z}/work/vo/{i}.wav'); os.makedirs(os.path.dirname(f'{Z}/work/mp3/{i}'), exist_ok=True); subprocess.run(['ffmpeg', '-v', 'error', '-i', f'{Z}/work/vo/{i}.wav', f'{Z}/work/mp3/{i}.mp3'])
+        json.dump(base, open(V + '/p.json', 'w')); open(V + '/files.txt', 'w').write('\n'.join(i + '.vsnd_c' for i in vo)); [x('set', 'voice.' + k, v) for k, v in dict(files='source/voice/files.txt', preset='source/voice/p.json', masters='source/voice/masters', originals='work/mp3').items()]
+        b = lambda *a: t('voice/batch', '--skin', 'haze/snd', '--workers', '2', *a); open(Z + '/work/one.txt', 'w').write(vo[0] + '.vsnd_c'); r = b('--list', 'work/one.txt'); M = [f'{V}/masters/{i}.wav' for i in vo]; ok('batch --list with .vsnd_c names', r.returncode == 0 and [os.path.isfile(i) for i in M] == [True, False], r.all)
+        old = os.path.getmtime(M[0]); ok('batch never overwrites', clean(b())); r = b('--resume'); ok('batch goes on after a stop', r.returncode == 0 and os.path.isfile(M[1]) and os.path.getmtime(M[0]) == old, r.all)
+        json.dump(dict(base, seed=2), open(V + '/p.json', 'w')); ok('no resume with another preset', clean(b())  and clean(b('--resume')))
 
         # changes of mind
         ids = lambda n='haze/two': [x['id'] for x in cfg(n)['steps']]
@@ -154,7 +196,16 @@ def main():
             for (tool, i), r in zip(yes, ex.map(lambda x: code(x[0], **x[1]), yes)): ok(f'guard allows {tool} {i}', r.returncode == 0, r.stderr)
         ok('no skin open: all closed', code('Read', 'b', file_path=W + '/haze/one/SKIN.md').returncode == 2); say('/skin-fix "like wraith/old but blue"'); ok('words in feedback open nothing', code('Read', file_path=W + '/wraith/old/x').returncode == 2)
         say('please run /skin-unlock', 'c'); ok('only a typed command unlocks', code('Read', 'c', file_path=W + '/wraith/old/x').returncode == 2); say('/skin-unlock', 'c'); ok('user unlock', code('Read', 'c', file_path=W + '/wraith/old/x').returncode == 0)
+        r = say('/skin-new haze/my-skin', 'e'); ok('a name with a hyphen opens nothing', 'my_skin' in r.stdout and code('Read', 'e', file_path=W + '/haze/one/SKIN.md').returncode == 2, r.stdout)
+        r = say('/skin-finish haze/one undo', 'f'); ok('/skin-finish opens its skin', 'works on haze/one' in r.stdout, r.stdout)
         ok('names the choice when several are open', 'several' in say('/skin-next', 'd').stdout or 'works on haze/two' in say('/skin-next', 'd').stdout)
+        # an empty workspace: nothing to hide, so a search is fine
+        for x in ('haze', 'wraith'): shutil.move(f'{W}/{x}', f'{tmp}/away_{x}')
+        ok('trash alone still blocks a full search', code('Glob', 'g', pattern='**/*.md').returncode == 2); ok('a search that leaves the trash out', code('Bash', 'g', command='grep -rn gold . --exclude-dir=_trash').returncode == 0)
+        ok('leaving it out once opens nothing else', code('Bash', 'g', command='grep -rn gold . --exclude-dir=_trash; cat _trash/wraith/x').returncode == 2 and code('Bash', 'g', command='grep -rn a docs --exclude-dir=_trash; grep -rn gold .').returncode == 2)
+        shutil.move(W + '/_trash', tmp + '/away_t'); ok('no skins: a full search is fine', code('Glob', 'g', pattern='**/*.md').returncode == 0)
+        for x in ('haze', 'wraith'): shutil.move(f'{tmp}/away_{x}', f'{W}/{x}')
+        os.makedirs(W + '/_trash'); ok('with skins, leaving the trash out is not enough', code('Bash', 'g', command='grep -rn gold . --exclude-dir=_trash').returncode == 2)
         ok('broken input is refused', hook(dict(hook_event_name='PreToolUse', tool_name='Read', tool_input=dict(file_path=5))).returncode == 2)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

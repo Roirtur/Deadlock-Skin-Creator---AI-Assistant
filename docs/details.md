@@ -14,7 +14,7 @@ don't mention counts as not installed**: if it isn't found in its usual place, i
 
 | It gets | From |
 |---|---|
-| Git, ffmpeg, Python, Steam, [Deadlock Mod Manager](https://deadlockmods.app), Blender 5.1 or newer | winget |
+| Git for Windows, ffmpeg, Python, Steam, [Deadlock Mod Manager](https://deadlockmods.app), Blender 5.1 or newer | winget |
 | Source2Viewer-CLI, Blender Source 2 Tools, Robust Weight Transfer | their GitHub releases |
 | Blender MCP | projects.blender.org |
 | the other Blender add-ons | extensions.blender.org |
@@ -25,6 +25,9 @@ Setup also makes the folder `style_reference/` from your own game files, and wri
 
 Only you can do these: sign in to Steam and install Deadlock, answer the Windows permission questions, close Blender while its add-ons are installed, and restart
 Claude Code once at the end. Generated sounds need an ElevenLabs account; that is optional, your own sound files work without it.
+Make a key there (Developers > API keys) and write `ELEVENLABS_API_KEY=<key>` into a file called `.env` in this folder. Never paste it into the chat.
+
+The Blender add-ons that don't come from Blender's own site are downloaded in one tried version, and refused if the file differs.
 
 ## Blender add-ons
 | Add-on | What the agents use it for |
@@ -49,6 +52,17 @@ UI translations. They do no harm if you have them.
 | 4 | the release, ready for Deadlock Mod Manager and GameBanana |
 
 `/skin-status` shows where a skin is, `/skin-open <hero>/<skin>` picks the skin for a new session.
+
+Only what your brief asks for runs: a skin with only sounds has no 3D work. `/skin-finish <hero>/<skin>` closes a skin for good, with `undo` it opens again.
+
+## Permission questions
+Claude Code asks before it runs commands. The workflow's own harmless tools are already allowed (the list is at the top of `.claude/settings.json`). It still asks for the
+rest: work inside Blender, putting a test build into your game, generating sounds with your credits, installing programs. Choosing "don't ask again" for the Blender
+questions, or auto mode, keeps a wave from waiting for you. Several agents work at once, so stay near for the first minutes of a wave.
+
+## What it costs
+A whole skin is a lot of work for the AI: 3D is by far the biggest part, sounds and voice are small. There are no measured numbers yet. Good pictures and a clear brief save the
+most, because every 3D fix also redoes the steps built on it; `/skin-fix` tells you before a big one. Check your usage after the first wave (`/usage`).
 
 ## The agents
 Your session only leads the agents, so a smaller model is enough for it: `/model sonnet` saves tokens.
@@ -77,7 +91,7 @@ folder or your installed mods, so a new skin never copies an old one.
 - It stops normal file access. It isn't a security sandbox.
 
 ## Update to a new version
-Download the new zip and unzip it over the old folder. Your skins, your paths and the style reference are not in the zip, so they stay. Changes you made to the workflow's own
+Download the new zip and unzip it into the old folder, the one with `CLAUDE.md` in it (from 1.0.0: that is the folder `deadlock-skin-creator`), and let Windows replace the files. Your skins, your paths and the style reference are not in the zip, so they stay. Changes you made to the workflow's own
 files are replaced.
 
 ## For maintainers: releases

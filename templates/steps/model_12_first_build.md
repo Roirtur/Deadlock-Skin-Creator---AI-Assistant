@@ -1,7 +1,8 @@
 # Test build: everything together, into the game
 
+The skin has no model steps: leave out 1, and in 3 only join the lists and run `tools/stage.py --empty --add <that file> --out <stage folder>`.
 1. Model: docs/model.md "Into the game". Copy the original .vmdl as the work .vmdl in the skin's CSDK addon, point it at the new DMX files, take
-   out LODs and cloth parts of the old outfit, keep skeleton, hitboxes, attachments, physics and animations (`tools/model/check_vmdl.py`).
+   out LODs and cloth parts of the old outfit, keep skeleton, hitboxes, attachments, physics and animations (`tools/model/check_vmdl.py`: it must end without an error).
    Make the materials (pbr.vfx, file names skin_<part>), compile, then add ModelDoc's automatic LODs and compile again.
    Compile the effect models that show the hero too, if there are any, and list them in work/build_lists/hero_copies.txt.
 2. Names: `tools/names.py build` gives the stage folder and the VPK name.

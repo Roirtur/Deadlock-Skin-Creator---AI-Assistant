@@ -16,7 +16,7 @@
 | Paths | each output replaces exactly one original game path; no shared file without written permission |
 Information only (never chased): length and loudness of the other sounds vs the original. The user's ears decide the rest: every batch
 ends with a listening folder.
-`tools/sound/measure.py` gives length, LUFS (lines under 0.4 s padded: estimates), true peak, start and last sample.
+`tools/sound/measure.py <files or folder> --skin H/S` gives length, loop, LUFS (lines under 0.4 s padded: estimates), true peak, start and last sample.
 
 ## Making the sounds
 - Edit with numpy/scipy + ffmpeg: cut, fade, gain, pitch, limiter (at most 8 dB of reduction), high-pass; no identical copies
@@ -26,7 +26,7 @@ ends with a listening folder.
 - Back up the approved folder before re-processing any file; process only the files that change.
 
 ## Into the game
-- `tools/compile.py --skin H/S --src <folder with game paths> --list <files> --name <version>`: loop files (skin.json
-  `sounds.loop_regex`) get the WAV `smpl` loop marker automatically. Without an `encoding.txt` sounds are stored as PCM.
+- `tools/compile.py --skin H/S --src <folder with game paths> --list <files> --name <version>`: it looks up in the game which
+  originals loop and gives those the WAV `smpl` loop marker. Names don't tell (`_lp`, `_loop`, `_lp_01`, and some with such a name don't loop). Without an `encoding.txt` sounds are stored as PCM.
 - Then docs/compile_pack.md. After packing, check inside the VPK: decoded samples equal to the WAV, loop points set
   (`Source2Viewer-CLI -i x.vsnd_c -b DATA` prints LoopStart/LoopEnd).

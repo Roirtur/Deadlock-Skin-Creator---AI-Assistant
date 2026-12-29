@@ -5,6 +5,7 @@ disable-model-invocation: true
 ---
 Read-only: change no file. Tools: `tools/.venv/Scripts/python.exe -B tools/steps.py ...`.
 
+A skin with only a brief: say so, and that /skin-new goes on.
 No skin named and none open in this session: `steps.py list` (names and state only), then say `/skin-open <hero>/<skin>` opens one.
 Otherwise `steps.py status --skin <hero>/<skin>` and the last lines of its progress.md. At most 10 lines:
 `<display name> · release <current or none> · wave <n> of 4`, the steps as `✓ done · ▶ running · ◆ waiting for you · ○ to do`, the last open problem, and what comes next.

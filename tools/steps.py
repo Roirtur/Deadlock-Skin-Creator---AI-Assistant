@@ -1,16 +1,18 @@
 """The step list of a skin (skin.json "steps"): what is done, what can run now, in which lane. The only tool that changes it.
 
   steps.py list                                        every skin of the workspace: name, state (nothing about its design)
-  steps.py init    --skin H/S [--areas effects,sounds,voice]   write the step list of a new skin, or add areas to an existing list
+  steps.py init    --skin H/S --areas model,effects,sounds,voice    write the step list of a new skin (only the areas it needs), or add areas later
   steps.py status  --skin H/S                          the list by wave, and what happens next
   steps.py ready   --skin H/S                          JSON: the steps to start now, one per free lane, with agent and prompt
   steps.py start   --skin H/S ID                       todo -> running
   steps.py finish  --skin H/S ID                       running -> waiting for user
-  steps.py approve --skin H/S                          every "waiting for user" -> done
-  steps.py reopen  --skin H/S ID                       a fix: the step and all finished steps built on it -> todo
+  steps.py approve --skin H/S                          every "waiting for user" step of the current wave -> done
+  steps.py reopen  --skin H/S ID                       a fix: the step and all finished steps built on it -> todo (--dry: only show them)
   steps.py regions --skin H/S "head and helmet=model_a" "legs and feet=model_b" ...   the body regions and who builds them
                                                        (again = a new split, only while nothing of the regions is built)
   steps.py set     --skin H/S KEY VALUE                one other value of skin.json, e.g. voice.preset source/voice/a.json (JSON or text)
+  steps.py close   --skin H/S                          the skin is finished: nothing of it changes any more
+  steps.py unclose --skin H/S                          open a finished skin again
   steps.py add     --skin H/S KEY VALUE [VALUE ...]    add to a list of skin.json, e.g. effects.never_edit particles/x/shared.vpcf
 
 Steps run in waves (templates/steps/steps.json). Inside a wave every lane works at the same time, one step per lane; the next wave
@@ -98,7 +100,7 @@ def row(steps, s):
 def describe(steps):
     w = current(steps)
     if w is None: return 'NEXT: every step is done'
-    run = [s['id'] for s in steps if s.get('status') == 'running']; rd = [s['id'] for s in ready(steps)]; wt = [s['id'] for s in steps if s.get('status') == 'waiting for user']
+    run = [s['id'] for s in steps if s.get('status') == 'running']; rd = [s['id'] for s in ready(steps)]; wt = [s['id'] for s in steps if s.get('status') == 'waiting for user' and wave(steps, s) == w]
     if rd or run: return f'NEXT: wave {w}: ' + '; '.join(x for x in (f'start {", ".join(rd)}' if rd else '', f'running {", ".join(run)}' if run else '') if x)
     if wt: return f'NEXT: CHECKPOINT {w} ({CAT["waves"][str(w)]}): the user looks at {", ".join(wt)}'
     return f'NEXT: nothing can start in wave {w}: check the statuses'
@@ -106,8 +108,8 @@ def describe(steps):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('cmd', choices=['list', 'init', 'status', 'ready', 'start', 'finish', 'approve', 'reopen', 'regions', 'set', 'add'])
-    ap.add_argument('args', nargs='*'); ap.add_argument('--skin'); ap.add_argument('--areas', default='')
+    ap.add_argument('cmd', choices=['list', 'init', 'status', 'ready', 'start', 'finish', 'approve', 'reopen', 'regions', 'set', 'add', 'close', 'unclose'])
+    ap.add_argument('args', nargs='*'); ap.add_argument('--skin'); ap.add_argument('--areas', default=''); ap.add_argument('--dry', action='store_true')
     a = ap.parse_args()
     if a.cmd == 'list':
         for d in L.skin_dirs():
@@ -117,6 +119,11 @@ def main():
             print(d, '·', 'finished' if c.get('status') == 'finished' else f"{sum(s.get('status') == 'done' for s in st)} of {len(st)} steps done" if st else 'brief only')
         return
     if not a.skin: L.die('--skin <hero>/<skin> is required')
+    d = a.skin if os.path.isabs(a.skin) else os.path.join(L.ROOT, a.skin)
+    if os.path.isdir(d) and not os.path.isfile(os.path.join(d, 'skin.json')):
+        if a.cmd == 'ready': print('[]'); return
+        if a.cmd == 'status': print('only a brief so far: fill it in, then /skin-new'); return
+        L.die(f'{a.skin} has no skin.json yet: run /skin-new first')
     skin = L.load(a.skin); need = dict(start=1, finish=1, reopen=1, set=2).get(a.cmd)
     if need and len(a.args) != need: L.die(f'{a.cmd} needs {need} argument(s)')
     if a.cmd == 'add' and len(a.args) < 2: L.die('add needs a key and at least one value')
@@ -129,12 +136,20 @@ def main():
         print(describe(steps)); return
     with L.lock(os.path.join(skin.dir, 'work', '.steps.lock')):
         cfg = L.read_json(skin.file); steps = cfg.setdefault('steps', [])  # read again inside the lock: another agent may have written
-        if cfg.get('status') == 'finished': L.die('this skin is finished (skin.json "status"): the user has to reopen it first')
+        if a.cmd == 'unclose':
+            if cfg.pop('status', None) != 'finished': L.die('this skin is not finished')
+            L.write_json(skin.file, cfg); print('open again'); return
+        if cfg.get('status') == 'finished': L.die('this skin is finished: the user has to open it again first (/skin-finish <hero>/<skin> undo)')
+        if a.cmd == 'close':
+            left = [s['id'] for s in steps if s.get('status') != 'done']
+            if left: L.die(f'not done yet: {", ".join(left)}')
+            cfg['status'] = 'finished'; L.write_json(skin.file, cfg); print('finished: nothing of this skin changes any more'); return
         one = next((s for s in steps if a.args and s['id'] == a.args[0]), None)
         if a.cmd in ('start', 'finish', 'reopen') and not one: L.die(f'no step "{a.args[0]}" in {skin.file}')
         if a.cmd == 'init':
             areas = {x.strip() for x in a.areas.split(',') if x.strip()}
-            if areas - {'effects', 'sounds', 'voice'}: L.die('--areas: effects, sounds and voice only (the model is always there)')
+            if areas - {'model', 'effects', 'sounds', 'voice'}: L.die('--areas: model, effects, sounds and voice only')
+            if not steps and not areas: L.die('--areas: name what the skin changes: model, effects, sounds, voice')
             order = [s['id'] for s in CAT['steps']]; new = []
             for s in CAT['steps']:
                 if s['area'] not in (areas if len(steps) > len(new) else areas | {'always'}) or any(kind(x) == s['id'] for x in steps): continue
@@ -148,16 +163,20 @@ def main():
             one['status'] = 'running'
         elif a.cmd == 'finish':
             if one['status'] != 'running': L.die(f"{one['id']} is {one['status']}, not running")
+            if one['id'] == 'model_03_plan' and any(s['id'] == 'model_04_regions' for s in steps): L.die('the plan has no body regions yet: steps.py regions "<region>=model_a" "<region>=model_b" ... first')
             one['status'] = 'waiting for user'
         elif a.cmd == 'approve':
             run = [s['id'] for s in steps if s.get('status') == 'running']
             if run: L.die(f'still running: {", ".join(run)}: finish these first')
             if ready(steps) and not a.args: L.die(f'the wave is not complete yet. {describe(steps)}')
+            w = current(steps)
             for s in steps:
-                if s.get('status') == 'waiting for user': s['status'] = 'done'
+                if s.get('status') == 'waiting for user' and wave(steps, s) == w: s['status'] = 'done'
         elif a.cmd == 'reopen':
             again = [one] + redo(steps, [one]); one['status'] = 'todo'
-            print('to do again:', ', '.join(s['id'] for s in steps if s in again))
+            big = sum(lane(steps, s).startswith('model') for s in again)
+            print(f"{'would be ' if a.dry else ''}to do again:", ', '.join(s['id'] for s in steps if s in again), f'({len(again)} steps, {big} of them 3D work, the expensive kind)')
+            if a.dry: return
         elif a.cmd == 'regions':
             old = [s for s in steps if kind(s) == 'model_04_regions']
             if not old: L.die('this skin has no region steps')

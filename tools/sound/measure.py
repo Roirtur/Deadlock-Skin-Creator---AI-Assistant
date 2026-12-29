@@ -1,4 +1,8 @@
-"""Loudness and peak measurement through ffmpeg/ffprobe: load(), ebur() (LUFS), tpeak() (true peak), measure() (all checks)."""
+"""Loudness and peak measurement through ffmpeg/ffprobe: load(), ebur() (LUFS), tpeak() (true peak), measure() (all checks).
+
+  measure.py FILE_OR_FOLDER ... [--skin H/S] [--json]     one line per sound: length, rate, channels, LUFS, true peak, start, last sample
+
+--skin adds whether the original in the game loops (for files that lie at their game path, .../sounds/...)."""
 import subprocess,json,re,sys,os,numpy as np
 from concurrent.futures import ThreadPoolExecutor
 def run(a): return subprocess.run(a,capture_output=True)
@@ -26,3 +30,20 @@ def measure(p,cmp_pad=None):
         sp=20*np.log10(sp) if sp else -np.inf, start_ms=(k[0]/sr*1e3 if len(k) else None),last=float(a[-1]))
 def many(ps,w=6):
     with ThreadPoolExecutor(w) as e: return dict(zip(ps,e.map(measure,ps)))
+def main():
+    import argparse,glob
+    ap=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('files',nargs='+'); ap.add_argument('--skin'); ap.add_argument('--json',action='store_true'); a=ap.parse_args()
+    sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')); import skinlib as L
+    skin=L.load(a.skin) if a.skin else None; ps=[]
+    for f in a.files:
+        f=f if os.path.exists(f) or not skin else skin.rel(f)
+        if not os.path.exists(f): L.die(f'not found: {f}')
+        ps+=sorted(p for e in ('wav','mp3') for p in glob.glob(glob.escape(f)+'/**/*.'+e,recursive=True)) if os.path.isdir(f) else [f]
+    if not ps: L.die('no .wav or .mp3 files there')
+    r=many(ps); stem={p:'sounds/'+os.path.splitext(L.norm(p))[0].rsplit('/sounds/',1)[1] for p in ps if '/sounds/' in L.norm(p)}
+    lo=L.loops(skin,sorted(set(stem.values()))) if skin and stem else {}
+    for p in ps: r[p]['loops']=lo.get(stem.get(p))
+    if a.json: print(json.dumps({L.norm(p):{k:(None if isinstance(v,float) and not np.isfinite(v) else v) for k,v in r[p].items()} for p in ps},indent=1)); return
+    for p in ps:
+        m=r[p]; print(f"{m['dur']:7.3f} s  {m['sr']} Hz  {m['ch']} ch  {m['Ipad' if m['dur']<PAD else 'I']:6.1f} LUFS  {m['tp']:6.1f} dBTP  start {m['start_ms'] or 0:4.0f} ms  last {m['last']:.3f}  {'loops  ' if m['loops'] else ''}{L.norm(p)}")
+if __name__=='__main__': main()

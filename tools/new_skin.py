@@ -1,6 +1,7 @@
 """Start a new skin from templates/new_skin/.
 
   new_skin.py --hero HERO --skin SKIN [--addon ADDON] [--name "Display name"]
+  new_skin.py --check --hero HERO --skin SKIN        only check the two names (changes nothing)
 
 HERO: the hero's game id, name or model name, lowercase (haze, paige...). It is looked up in the game's own hero list, which also
 gives the real model path (the folder is not the same for every hero). ADDON defaults to HERO_SKIN, one CSDK addon per skin.
@@ -29,14 +30,14 @@ def other_addons(me):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--hero', required=True); ap.add_argument('--skin', required=True); ap.add_argument('--addon'); ap.add_argument('--name')
+    ap.add_argument('--hero', required=True); ap.add_argument('--skin', required=True); ap.add_argument('--addon'); ap.add_argument('--name'); ap.add_argument('--check', action='store_true')
     a = ap.parse_args(); addon = a.addon or f'{a.hero}_{a.skin}'; name = ' '.join((a.name or f'{a.hero} - {a.skin}').split())
     # everything that can be wrong is checked before the first file is written
     for v in (a.hero, a.skin, addon):
         if not re.fullmatch(r'[a-z0-9_]+', v): L.die(f'"{v}": use only lowercase letters, digits and underscores')
         if v in RESERVED: L.die(f'"{v}" is a reserved name, choose another')
     dst = os.path.join(L.ROOT, a.hero, a.skin); tpl = os.path.join(L.ROOT, 'templates', 'new_skin')
-    if os.path.exists(os.path.join(dst, 'skin.json')): L.die(f'{dst} already has a skin.json')
+    if os.path.exists(os.path.join(dst, 'skin.json')) and not a.check: L.die(f'{dst} already has a skin.json')
     if os.path.exists(dst) and not os.path.isdir(dst): L.die(f'{dst} is a file, not a folder')
     for f in ('skin.json', 'SKIN.md', 'progress.md', 'brief.md'):
         if not os.path.isfile(os.path.join(tpl, f)): L.die(f'the template is incomplete: {f} is missing in {tpl}')
@@ -47,6 +48,7 @@ def main():
     if not hero:
         known = sorted({h[k] for h in rows if h['playable'] for k in ('id', 'name') if h[k]})
         L.die(f'the game has no playable hero "{a.hero}". Closest: {", ".join(difflib.get_close_matches(a.hero, known, 5, 0.4)) or "none"}. All: {", ".join(known)}')
+    if a.check: print(f'ok: {a.hero} is {hero["name"] or hero["id"]}, the skin will be {a.hero}/{a.skin}'); return
     rep = {'{{HERO}}': a.hero, '{{SKIN}}': a.skin, '{{ADDON}}': addon, '{{NAME}}': name}
 
     def fill(v, r):

@@ -1,19 +1,22 @@
 ---
 description: Approve what you just looked at, run the next wave with all agents at the same time, stop
-argument-hint: "[<hero>/<skin>]"
+argument-hint: "[<hero>/<skin>] [your choice, e.g. variant 4]"
 disable-model-invocation: true
 ---
-Skin: $ARGUMENTS, or the one the guard opened for this session (its message says which). None: ask for `/skin-next <hero>/<skin>`.
+The user's words: $ARGUMENTS. Skin: the one named there, or the one the guard opened for this session (its message says which). None: ask for `/skin-next <hero>/<skin>`.
 CLAUDE.md and its standing rules apply. Run tools as `tools/.venv/Scripts/python.exe -B tools/<tool>.py --skin <hero>/<skin> ...`.
 You lead the agents and talk to the user. You don't do the steps yourself: that keeps this session small and cheap.
 
 ## Approve
 1. Read brief.md, SKIN.md and the end of progress.md. `setup_check.py`: 0 errors, or stop (A).
 2. `steps.py status`. At a CHECKPOINT: `steps.py approve`, and a progress.md line with date, wave, "approved" and every choice the user made in their
-   words (which voice variant, which sounds). A choice you need is missing (the voice variant): ask, stop (A).
+   words (which voice variant, which sounds). A choice you need is missing: ask for it with an example they can type (`/skin-next variant 4`), stop (A).
    Not at a checkpoint: nothing is approved; the wave goes on where it stopped.
 
 ## Run the wave
+**Blender first.** The wave still has steps in lane model_a: before you start any agent, check that Blender answers (blender MCP server, `get_objects_summary`).
+No answer: ask the user to open Blender and leave it open, and stop (A). Nothing has run or cost anything yet.
+
 3. A step that is "running" with no agent working on it (an earlier session stopped): start an agent for it again, tell it to look at what is there.
 4. `steps.py ready` gives the steps that can start now, at most one per lane. For each one, all in the same message: `steps.py start <id>`, then start its
    `agent` in the background with this brief and nothing more:
@@ -24,7 +27,8 @@ You lead the agents and talk to the user. You don't do the steps yourself: that 
    Only you write progress.md. Nobody changes another lane's files.
 6. An agent needs the user (open Blender, a decision that is theirs): let the other lanes finish what they can, then stop (A).
    An agent failed twice on the same thing: stop (A) with the real error.
-7. `steps.py status` says CHECKPOINT: stop (B). "Every step is done": say the skin is finished, set nothing, give the release path and the footer.
+7. `steps.py status` says CHECKPOINT: stop (B). "Every step is done": give the release path and the footer, and say that
+   `/skin-finish` closes the skin once it is uploaded (nothing of it changes any more).
 
 Quick lookups: the skin-scout agent (cheap). Never look into other skins; the guard refuses it.
 

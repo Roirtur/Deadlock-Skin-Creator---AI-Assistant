@@ -18,7 +18,7 @@ tool that changes a skin's step list.
 | sound | skin-sound | sound plan, sounds, voice lines |
 | build | skin-integrator | takes everything out of the game, compiles, makes the test build, puts it into the game, release |
 
-Effects, sound and voice steps are only there when the brief asks for them. Statuses: `todo`, `running`, `waiting for user`, `done`.
+Model, effects, sound and voice steps are only there when the brief asks for them. A skin without model steps keeps the hero's own model. Statuses: `todo`, `running`, `waiting for user`, `done`.
 
 ## Rules for every step
 - Read first: brief.md, SKIN.md, then what the prompt names. Do only what the step names.
@@ -31,7 +31,8 @@ Effects, sound and voice steps are only there when the brief asks for them. Stat
 - Names of work files, test builds and releases come only from `tools/names.py`. Never make up a number, never overwrite a file.
 - skin.json changes only with `tools/steps.py set KEY VALUE`, lists with `add KEY VALUE [VALUE ...]`. Never touch its "steps", and don't write progress.md: the main session does both.
 - Work only on your own lane's files. Something wrong in another lane's work: say so in your report.
-- A fix starts from the newest file of that step and changes only what the user named. If an earlier step was redone, start from its new
+- A fix starts from the newest file of that step and changes only what the user named. **Body regions and the gun** are one series per lane: start from the
+  lane's newest region file, whatever region it is named after, so the regions built later stay in it, and change only the parts of yours. If an earlier step was redone, start from its new
   file and put your earlier work back on it: keep the scripts in `source/scripts/`, so this is quick.
 - A file that step game_01_extract should have taken out is missing (the area was added later): take it out the way that prompt says.
 - Steps before UVs and textures make plain meshes: no textures, no glow, no fire. What the brief wants as an effect is never put into a texture.

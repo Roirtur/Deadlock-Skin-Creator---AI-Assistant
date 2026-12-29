@@ -24,8 +24,8 @@ Write down what they do with color, value (how light or dark), edges, metal and 
 ## HUD and hero-select images
 - Copy size, alpha, padding and outline from the hero's own files in reference/game_images/. Seen so far: card 280x380 and vertical 120x200 (transparent),
   small icons 128x128 and 50x50; a glow icon uses opacity as brightness and has its own `.vtex` (BC7, 6 mips).
-- They compile in a separate CSDK addon (`csdk.extra_addons` in skin.json): `panorama/images/heroes/`, listed in `panorama/image_compiler.vdata`
-  (save the sample file first). `tools/steps.py add csdk.extra_addons <hero>_<skin>_images`, then `tools/compile.py ... --addon <hero>_<skin>_images`.
+- They compile in a separate CSDK addon (`csdk.extra_addons` in skin.json): `panorama/images/heroes/`, with their PNG or PSD sources.
+  `tools/compile.py` names them in `panorama/image_compiler.vdata` itself (the compiler takes images no other way) and checks the results. `tools/steps.py add csdk.extra_addons <hero>_<skin>_images`, then `tools/compile.py ... --addon <hero>_<skin>_images`.
 - The game's files are called `*_psd.vtex_c`, ours compile as `*_png.vtex_c`. Rename in the build list: `<compiled name> -> <game name>`. One glow file has a
   hash in its name: copy the exact name from the game (`tools/vpk.py index --filter panorama/images/heroes/`).
 - Ability icons work the same way. Replace only the hero's own files.
