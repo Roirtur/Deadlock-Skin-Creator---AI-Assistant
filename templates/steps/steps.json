@@ -1,0 +1,38 @@
+{
+ "_comment": "Every step: the wave it belongs to (the user looks and approves once per wave), its lane (one agent at a time per lane; lanes run at the same time), what must be finished first, and the brief area that turns it on. Read by tools/steps.py.",
+ "waves": {
+  "1": "plans: the model plan, the effects plan, the sound plan and the voice samples",
+  "2": "shapes and sounds: the finished shapes, the effect parts, all sounds and voice lines to listen to",
+  "3": "test build: everything together in the game",
+  "4": "release"
+ },
+ "lanes": {
+  "model_a": "skin-modeler",
+  "model_b": "skin-modeler",
+  "effects": "skin-effects",
+  "sound": "skin-sound",
+  "build": "skin-integrator"
+ },
+ "steps": [
+  {"id": "game_01_extract", "wave": 1, "lane": "build", "area": "always", "needs": []},
+  {"id": "model_01_setup", "wave": 1, "lane": "model_a", "area": "always", "needs": ["game_01_extract"]},
+  {"id": "model_02_dmx_test", "wave": 1, "lane": "model_a", "area": "always", "needs": ["model_01_setup"]},
+  {"id": "model_03_plan", "wave": 1, "lane": "model_a", "area": "always", "needs": ["model_01_setup"]},
+  {"id": "effects_01_inventory", "wave": 1, "lane": "effects", "area": "effects", "needs": ["game_01_extract"]},
+  {"id": "sounds_01_plan", "wave": 1, "lane": "sound", "area": "sounds", "needs": ["game_01_extract"]},
+  {"id": "voice_01_preview", "wave": 1, "lane": "sound", "area": "voice", "needs": ["game_01_extract"]},
+  {"id": "model_04_regions", "wave": 2, "lane": "model_a", "area": "always", "needs": ["model_03_plan"]},
+  {"id": "model_07_gun", "wave": 2, "lane": "model_b", "area": "always", "needs": ["model_03_plan"]},
+  {"id": "model_08_fit_pass", "wave": 2, "lane": "model_a", "area": "always", "needs": ["model_04_regions", "model_07_gun"]},
+  {"id": "effects_02_models_sprites_icons", "wave": 2, "lane": "model_b", "area": "effects", "needs": ["effects_01_inventory", "model_07_gun"]},
+  {"id": "effects_03_particles", "wave": 2, "lane": "effects", "area": "effects", "needs": ["effects_02_models_sprites_icons"]},
+  {"id": "sounds_02_make", "wave": 2, "lane": "sound", "area": "sounds", "needs": ["sounds_01_plan"]},
+  {"id": "voice_02_apply", "wave": 2, "lane": "sound", "area": "voice", "needs": ["voice_01_preview"]},
+  {"id": "model_09_weights", "wave": 3, "lane": "model_a", "area": "always", "needs": ["model_08_fit_pass"]},
+  {"id": "model_10_uvs_textures", "wave": 3, "lane": "model_b", "area": "always", "needs": ["model_08_fit_pass"]},
+  {"id": "sounds_03_compile", "wave": 3, "lane": "build", "area": "sounds", "needs": ["sounds_02_make"]},
+  {"id": "model_11_final_export", "wave": 3, "lane": "model_a", "area": "always", "needs": ["model_09_weights", "model_10_uvs_textures", "model_02_dmx_test"]},
+  {"id": "model_12_first_build", "wave": 3, "lane": "build", "area": "always", "needs": ["model_11_final_export", "effects_03_particles", "sounds_03_compile", "voice_02_apply"]},
+  {"id": "release_01_final", "wave": 4, "lane": "build", "area": "always", "needs": ["model_12_first_build"]}
+ ]
+}

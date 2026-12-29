@@ -1,0 +1,43 @@
+# Publishes a release with the zip when the number in VERSION is new. A push that doesn't change it does nothing.
+name: release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Is this version new?
+        id: version
+        run: |
+          v=$(tr -d '[:space:]' < VERSION)
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must look like 1.2.3, it is '$v'"; exit 1; }
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+          tags=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          if grep -qxF "v$v" <<< "$tags"; then echo "v$v is already published"; else echo "new=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Make the zip
+        if: steps.version.outputs.new == 'yes'
+        run: |
+          git archive --format=zip --prefix=deadlock-skin-creator/ -o deadlock-skin-creator.zip HEAD
+          unzip -Z1 deadlock-skin-creator.zip > files.txt
+          for f in README.md CLAUDE.md VERSION .claude/settings.json .claude/commands/setup.md .claude/hooks/skin_guard.py tools/setup.ps1 tools/defaults.json; do
+            grep -qxF "deadlock-skin-creator/$f" files.txt || { echo "missing in the zip: $f"; exit 1; }
+          done
+          if grep -E 'defaults\.local\.json|\.(vpk|blend|dmx|pdf|wav|mp3)$|_c$' files.txt; then echo "private or game files in the zip"; exit 1; fi
+      - name: Publish
+        if: steps.version.outputs.new == 'yes'
+        env:
+          V: ${{ steps.version.outputs.v }}
+        run: |
+          printf '%s\n' "1. Download **deadlock-skin-creator.zip** below and unzip it to a short path, for example C:\\DeadlockSkins." \
+            "2. Open that folder in Claude Code." \
+            "3. Type /setup and say what you already have, or /setup nothing." "" \
+            "Updating? Unzip it over your old folder: your skins and settings stay." > notes.md
+          gh release create "v$V" deadlock-skin-creator.zip --target "$GITHUB_SHA" --title "Version $V" --notes-file notes.md --generate-notes

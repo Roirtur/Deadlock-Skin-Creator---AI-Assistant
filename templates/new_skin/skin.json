@@ -1,0 +1,67 @@
+{
+ "schema": 1,
+ "hero": "{{HERO}}",
+ "skin": "{{SKIN}}",
+ "display_name": "{{NAME}}",
+ "csdk": {
+  "addon": "{{ADDON}}",
+  "extra_addons": []
+ },
+ "cs2": {
+  "addon": null,
+  "use": "set to the CS2 addon name only if the model must be compiled in CS2 (then only the .vmdl_c comes from there)"
+ },
+ "model": {
+  "dir": "models/heroes_wip/{{HERO}}",
+  "vmdl": "models/heroes_wip/{{HERO}}/{{HERO}}.vmdl",
+  "work_vmdl": "models/heroes_wip/{{HERO}}/{{HERO}}_work.vmdl",
+  "ship_as": "models/heroes_wip/{{HERO}}/{{HERO}}.vmdl_c",
+  "meshes": [],
+  "materials_regex": "models/heroes_wip/{{HERO}}/materials/skin_\\w+\\.(vmat|vtex)_c",
+  "blend": null,
+  "base_blend": null,
+  "anim_test_blend": null,
+  "export": null,
+  "game_original": null
+ },
+ "sounds": {
+  "hero_regex": "sounds/(abilities|weapons|player/\\w+)/{{HERO}}/",
+  "hero_events": "hero/{{HERO}}.vsndevts",
+  "event_prefix": "",
+  "loop_regex": "_lp$",
+  "sources_v1": null,
+  "sources_v3": null
+ },
+ "voice": {
+  "files": null,
+  "preset": null,
+  "batch": null,
+  "ceiling": null,
+  "masters": null,
+  "originals": null,
+  "game_path": "sounds/vo/{{HERO}}/",
+  "events": "soundevents/vo/generated_vo_hero_{{HERO}}.vsndevts",
+  "encoding": {
+   "folder": "sounds/vo",
+   "format": "mp3",
+   "minbitrate": 128,
+   "maxbitrate": 160,
+   "envelope_ms": 50.0,
+   "threshold": 0.01
+  }
+ },
+ "effects": {
+  "dir": null,
+  "never_edit": []
+ },
+ "steps": [],
+ "release": {
+  "current": null,
+  "vpk": null,
+  "sha256": null,
+  "files": null,
+  "stage": null,
+  "gamebanana": null,
+  "list": "releases/releases.md"
+ }
+}

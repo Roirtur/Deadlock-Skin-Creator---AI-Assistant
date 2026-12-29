@@ -1,0 +1,72 @@
+"""Render the hero's voice lines with the skin's preset (DSP only, the game's own recordings).
+
+  batch.py --skin H/S [--out DIR] [--force] [--only name ...] [--list FILE] [--workers N]
+
+Reads from skin.json: voice.files (game paths, one per line, as .vsnd_c), voice.originals (folder with the
+game MP3s at their game paths), voice.preset, voice.ceiling (per-file limiter ceilings, optional),
+voice.batch_params (optional overrides of PARAMS below). Writes WAV masters to voice.masters (or --out),
+at their game paths, and a log to voice.batch_log (default reports/voice/data/batch_log.json).
+Existing masters are never overwritten without --force (they are what was compiled into the release).
+
+Per line, on top of the preset: the tail fits the free space at the end of the line, the fade never starts
+inside the speech, the limiter ceiling is PARAMS.ceiling_dbtp (or the per-file value), loudness of lines
+shorter than short_s is measured padded to short_s, and their sample peak is kept at or under the original's.
+"""
+import argparse, json, os, sys, time
+import numpy as np
+from concurrent.futures import ProcessPoolExecutor
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, '..'), os.path.join(HERE, '../sound')]
+import skinlib as L
+
+PARAMS = dict(sr=44100, speech_db=-45, tail_budget_ms=250, tail_max_ms=150, fade_min_ms=20, fade_max_ms=250, ceiling_dbtp=-1.8, short_s=0.4)
+
+
+def one(job):
+    import render; from measure import load
+    p, src, out, preset, ceiling, K = job
+    t0 = time.time(); x = load(src)[0][:, 0]; n = len(x); sr = K['sr']; h = sr // 100
+    r = np.sqrt(np.convolve(x ** 2, np.ones(h) / h, 'valid')); k = np.nonzero(r > 10 ** (K['speech_db'] / 20))[0]
+    end = (k[-1] + h) / sr if len(k) else n / sr
+    free = n / sr - end; tail = int(np.clip(K['tail_budget_ms'] - free * 1000, 0, K['tail_max_ms']))
+    fade = max(K['fade_min_ms'], min(K['fade_max_ms'], int((n / sr + tail / 1000 - end) * 1000)))
+    P = dict(preset); P.update(tail_ms=tail, fade_out_ms=fade, peak_ceiling_dbtp=K['ceiling_dbtp'])
+    if n < K['short_s'] * sr: P['lufs_pad_s'] = K['short_s']
+    if ceiling is not None: P['peak_ceiling_dbtp'] = ceiling
+    os.makedirs(os.path.dirname(out), exist_ok=True); info = render.render(src, P, out); info['ceiling'] = P['peak_ceiling_dbtp']
+    if n < K['short_s'] * sr:
+        y = load(out)[0][:, 0]; t = min(20 * np.log10(np.abs(x).max()), 20 * np.log10(np.abs(y).max())); g = t - 20 * np.log10(np.abs(y).max())
+        if g < 0: render.write(out, y * 10 ** (g / 20))
+        info['short_peak_gain_db'] = round(g, 2)
+    info.update(tail_ms=tail, fade_ms=fade, speech_end=round(end, 3), n_orig=n, sec=round(time.time() - t0, 1))
+    return p, {k: (float(v) if isinstance(v, (float, np.floating)) else int(v)) for k, v in info.items()}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--skin', required=True); ap.add_argument('--out'); ap.add_argument('--force', action='store_true')
+    ap.add_argument('--only', nargs='*'); ap.add_argument('--list'); ap.add_argument('--workers', type=int, default=max(1, (os.cpu_count() or 4) - 2))
+    a = ap.parse_args(); skin = L.load(a.skin)
+    K = dict(PARAMS, **skin.get('voice.batch_params', {}))
+    files = [l.strip()[:-7] if l.strip().endswith('.vsnd_c') else l.strip() for l in open(skin.path('voice.files'), encoding='utf8') if l.strip()]
+    if a.list: files = [l.strip() for l in open(a.list, encoding='utf8') if l.strip()]
+    if a.only: files = [f for f in files if any(f.endswith('/' + o) for o in a.only)]
+    preset = json.load(open(skin.path('voice.preset'), encoding='utf8'))
+    cf = skin.path('voice.ceiling', None); ce = json.load(open(cf)) if cf and os.path.exists(cf) else {}
+    out = skin.rel(a.out) if a.out else skin.path('voice.masters')
+    jobs = []
+    for p in files:
+        o = os.path.join(out, p + '.wav')
+        if os.path.exists(o) and not a.force: L.die(f'{o} exists (a release master): use --out for a test folder, or --force')
+        jobs.append((p, os.path.join(skin.path('voice.originals'), p + '.mp3'), o, preset, ce.get(p), K))
+    logf = skin.rel(skin.get('voice.batch_log', 'reports/voice/data/batch_log.json')) if not a.out else os.path.join(out, 'batch_log.json')
+    log = json.load(open(logf)) if os.path.exists(logf) else {}
+    with ProcessPoolExecutor(a.workers) as e:
+        for i, (p, info) in enumerate(e.map(one, jobs, chunksize=1)):
+            log[p] = info
+            if len(jobs) < 20 or i % 100 == 0: print(i, p, info, flush=True)
+    os.makedirs(os.path.dirname(logf), exist_ok=True); json.dump(log, open(logf, 'w'), indent=0); print('done', len(jobs), '->', out)
+
+
+if __name__ == '__main__':
+    main()

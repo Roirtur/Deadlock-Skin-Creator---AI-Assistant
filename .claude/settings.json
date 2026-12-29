@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && P=tools/.venv/Scripts/python.exe; [ -x \"$P\" ] || P=$(command -v python || command -v py) || exit 0; \"$P\" -B .claude/hooks/skin_guard.py",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep|Bash|PowerShell|Monitor|SendUserFile|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && P=tools/.venv/Scripts/python.exe; [ -x \"$P\" ] || P=$(command -v python || command -v py) || exit 0; \"$P\" -B .claude/hooks/skin_guard.py",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+# Publish only the general workflow: CLAUDE.md, README.md, docs/, templates/, tools/ (scripts) and .claude/ (commands, agents, guard, skills).
+# Everything else is ignored (skin folders, _trash/, style_reference/, reports/, reorg_manifest*, .agents/, .mcp.json, skills-lock.json).
+/*
+!/.gitignore
+!/README.md
+!/CLAUDE.md
+!/LICENSE
+!/THIRD_PARTY.md
+!/VERSION
+!/.gitattributes
+!/.github/
+!/docs/
+!/templates/
+!/tools/
+!/.claude/
+/.claude/*
+!/.claude/commands/
+!/.claude/agents/
+!/.claude/hooks/
+!/.claude/settings.json
+!/.claude/skills/
+
+# Machine-specific config and local environments
+tools/defaults.local.json
+tools/.cache/
+tools/.venv/
+tools/.venv_*/
+tools/bin/
+__pycache__/
+*.pyc
+
+# Game and media files
+*.vpk
+*_c
+*.dmx
+*.blend
+*.blend1
+*.wav
+*.mp3
+*.ogg
+*.flac
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.tga
+*.psd
+*.exr
+*.webp
+*.gif
+*.mp4
