@@ -36,7 +36,7 @@ At every stop you get a few lines, what to look at, and the commands:
 
 A choice goes behind the command, for example `/skin-next variant 4` for the voice sample you like.
 
-You can `/clear` at any stop. In a new session name the skin once: `/skin-next <hero>/<skin>`. For another skin, use `/clear` or a new session first.
+Use `/clear` at every stop: it saves a lot of tokens and nothing is lost. Then name the skin once: `/skin-next <hero>/<skin>`. For another skin, use `/clear` or a new session first.
 
 ## When Claude needs your hands
 Sometimes the box asks you to open Blender, close Deadlock or sign in somewhere. Do it, then run `/skin-next`.

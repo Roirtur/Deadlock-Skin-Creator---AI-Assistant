@@ -18,7 +18,7 @@ The user's message: $ARGUMENTS
 3. Say in one line: the first time can take up to an hour (the CSDK is 1.7 GB), Windows may ask for permission a few times, and Blender must be closed.
    Until the Python environment is there, Claude Code may show "hook failed" notices: that is the guard, which needs it. They stop by themselves.
 4. Run `powershell -ExecutionPolicy Bypass -File tools/setup.ps1 --have ...` in the background. What is already there is left alone. One part only: add
-   `--only blender` (parts: programs, game, s2v, csdk, blender, mcp, skills, paths, style, test).
+   `--only blender` (parts: programs, game, s2v, csdk, blender, mcp, skills, paths, style, test). Every path that is found is saved by itself.
 5. For every line that isn't ok:
    - ERROR: read the message, fix the cause and run that part again. Get programs only from the sources named in tools/setup.py. Never turn off a
      Windows protection. Still failing after two tries: tell the user the message and the page to get it from.

@@ -74,6 +74,7 @@ def on_prompt(ev):
     if not m: return
     sid = ev.get('session_id'); st = get(sid)
     if m[1] == 'skin-unlock': put(sid, dict(st, unlocked=True)); print('Skin guard: off for this session (the user unlocked it).'); return
+    if st.pop('unlocked', None): put(sid, st); print('Skin guard: on again.')   # skin commands never run unlocked
     args = m[2] or ''
     if m[1] == 'skin-fix': args = re.sub(r'"[^"]*"|“[^”]*”', ' ', args)   # words inside the feedback never choose the skin
     names = [f'{a}/{b}' for a, b in NAME.findall(args.lower().replace('\\', '/')) if a not in SKIP]
@@ -84,7 +85,7 @@ def on_prompt(ev):
             print(f'Skin guard: there is no skin {typed[0]}, ' + (f"this session stays on {st['skin']}" if st.get('skin') else 'so none was opened') + f'. Tell the user; the skins are: {", ".join(skins()) or "none yet"}.'); return
     if not names and m[1] == 'skin-new':
         print('Skin guard: no skin chosen. Write /skin-new <hero>/<skin> with only lowercase letters, digits and _ (my_skin, not my-skin). Tell the user, start nothing.'); return
-    if not names and st.get('skin'): return
+    if not names and st.get('skin'): print(f"Skin guard: this session works on {st['skin']}."); return
     if not names: names = open_skins()
     if len(names) != 1:
         if m[1] == 'skin-status': return
@@ -307,9 +308,10 @@ class Guard:
 def on_tool(ev):
     tool, inp = ev.get('tool_name') or '', ev.get('tool_input') or {}
     st = get(ev.get('session_id'))
-    writes = tool in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit') or tool in ('Bash', 'PowerShell')
-    text = json.dumps(inp).replace('\\\\', '/').lower() if tool in ('Bash', 'PowerShell') else norm(inp.get('file_path') or '').lower()
+    shell = tool in ('Bash', 'PowerShell', 'Monitor'); writes = shell or tool in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')
+    text = json.dumps(inp).replace('\\\\', '/').lower() if shell else norm(inp.get('file_path') or '').lower()
     if writes and 'state/skin_guard' in text: raise Refused("the guard's own state")
+    if tool in ('Read', 'Grep') and re.search(r'(^|/)\.env$', norm(inp.get('file_path') or inp.get('path') or '')) or shell and (st.get('skin') or not st.get('unlocked')) and re.search(r'(?<![\w.])\.env(?![\w.-])', text): raise Refused(".env holds the user's own key; tools/sound/generate.py reads it by itself")
     if st.get('unlocked'): return
     if st.get('skin') and writes and re.search(r'\.claude/(hooks|settings)', text): raise Refused('the guard itself, while a skin is being made')
     Guard(st.get('skin')).check(tool, inp, ev.get('cwd'))

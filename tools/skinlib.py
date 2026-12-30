@@ -26,8 +26,12 @@ def norm(p):
 
 def read_text(p):
     """Text of a file, with or without a BOM (PowerShell writes one)."""
-    with open(p, encoding='utf-8-sig') as f:
-        return f.read()
+    for i in range(20):
+        try:
+            with open(p, encoding='utf-8-sig') as f: return f.read()
+        except PermissionError:  # another process is replacing the file at this moment (Windows)
+            if i == 19 or os.path.isdir(p): raise
+            time.sleep(0.1)
 
 
 def read_json(p):
@@ -248,6 +252,12 @@ def compiled(p):
 def game_index(skin):
     """Lowercased paths of the game VPK and the engine core VPK (references may resolve from either)."""
     return {p.lower() for k in ('vpk', 'core_vpk') if skin.get('game.' + k, None) for p in vpk_index(skin.game(k))}
+
+
+def game_version(skin):
+    """Version of the installed Deadlock, or None."""
+    f = os.path.join(os.path.dirname(skin.game('vpk')), 'steam.inf'); m = re.search(r'ClientVersion=(\d+)', read_text(f)) if os.path.isfile(f) else None
+    return m[1] if m else None
 
 
 def loops(skin, stems):

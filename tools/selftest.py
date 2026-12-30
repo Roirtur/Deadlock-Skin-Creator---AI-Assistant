@@ -5,7 +5,7 @@
 Covers new_skin.py, setup_check.py, names.py, steps.py, stage.py, compile.py (plan only), vpk.py pack, install.py, the sound and voice tools and the skin guard, with the mistakes they must survive.
 Run it after any change to tools/ or .claude/hooks/. Needs /setup done (the hero list comes from the installed game).
 """
-import json, os, shutil, subprocess, sys, tempfile
+import json, os, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(HERE)
 bad = []; count = 0
@@ -108,7 +108,44 @@ def main():
         r = t('steps', 'set', '--skin', 'haze/two', 'voice.preset', 'source/a.json'); ok('set', cfg('haze/two')['voice']['preset'] == 'source/a.json', r.all); ok('model only', t('steps', 'init', '--skin', 'haze/three', '--areas', 'model').returncode == 0)
         r = t('setup_check', '--skin', 'haze/two'); ok('setup_check finds a missing file', r.returncode == 1 and 'voice.preset' in r.stdout, r.all)
         t('steps', 'set', '--skin', 'haze/two', 'voice.preset', 'null'); r = t('setup_check', '--skin', 'haze/two'); ok('setup_check', r.returncode == 0, r.all)
-        t('steps', 'set', '--skin', 'haze/two', 'voice.masters', 'source/voice/masters'); r = t('setup_check', '--skin', 'haze/two'); ok('a voice step cut off early blocks nothing', r.returncode == 0 and 'not made yet' in r.stdout, r.all)
+        t('steps', 'set', '--skin', 'haze/two', 'voice.masters', 'source/voice/masters'); r = t('setup_check', '--skin', 'haze/two', '--all'); ok('a voice step cut off early blocks nothing', r.returncode == 0 and 'voice.masters' in r.stdout, r.all)
+        r = t('setup_check', '--skin', 'haze/two'); ok('setup_check is short', r.returncode == 0 and len(r.stdout.splitlines()) < 12 and '  ok ' not in r.stdout, r.all)
+        ok('extra words after approve are refused', clean(s('approve', 'use', 'the', 'red', 'one')))
+        t('steps', 'set', '--skin', 'haze/two', 'game_version', '1'); r = t('setup_check', '--skin', 'haze/two'); ok('a game update is noticed', 'Deadlock was updated' in r.stdout and r.returncode == 0, r.all)
+        ok('every lane has its agent', all(os.path.isfile(f'{REPO}/.claude/agents/{x}.md') for x in json.load(open(W + '/templates/steps/steps.json', encoding='utf8'))['lanes'].values()))
+
+        # a small 3D fix
+        t('new_skin', '--hero', 'haze', '--skin', 'sm'); m = lambda *a: t('steps', a[0], '--skin', 'haze/sm', *a[1:]); m('init', '--areas', 'model'); c = cfg('haze/sm')
+        ok('no small fix before the model is finished', clean(m('reopen', 'model_10_uvs_textures', '--small')))
+        for x in c['steps']: x['status'] = 'done'
+        json.dump(c, open(W + '/haze/sm/skin.json', 'w', encoding='utf8')); ok('small fix is for 3D steps only', clean(m('reopen', 'model_12_first_build', '--small')))
+        r = m('reopen', 'model_10_uvs_textures', '--small'); y = json.loads(m('ready').stdout); ok('small fix: one 3D step', r.returncode == 0 and [(i['id'], i.get('small'), i['prompt'].endswith('model_small_fix.md')) for i in y] == [('model_11_final_export', 'model_10_uvs_textures', True)], (r.all, y))
+        ok('small fix: only the builds follow', [x['id'] for x in cfg('haze/sm')['steps'] if x['status'] == 'todo' and x['id'].startswith('model')] == ['model_11_final_export', 'model_12_first_build'], m('status').all)
+        m('reopen', 'model_08_fit_pass'); y = json.loads(m('ready').stdout); ok('a normal fix after a small one', y[0]['id'] == 'model_08_fit_pass' and not any(x.get('small') for x in cfg('haze/sm')['steps']), y)
+
+        # stage_model: a dead name writes nothing
+        c = cfg('haze/three'); g = f"{tmp}/csdk/{d['csdk']['game_addons']}/{c['csdk']['addon']}"; w = c['model']['work_vmdl']; mt = c['model']['dir'] + '/materials/skin_'
+        def comp(p, x): os.makedirs(os.path.dirname(f'{g}/{p}'), exist_ok=True); open(f'{g}/{p}', 'w').write(x)
+        comp(w + '_c', f' {mt}a.vmat '); comp(mt + 'a.vmat_c', f' {mt}a.vtex  {mt}gone.vtex '); comp(mt + 'a.vtex_c', 'x'); comp(mt + 'old.vtex_c', 'x')
+        r = t('model/stage_model', '--skin', 'haze/three', '--out', 'work/stage_m1'); ok('a missing texture stops before writing', clean(r) and 'skin_gone' in r.all and not os.path.exists(W + '/haze/three/work/stage_m1'), (r.all, os.listdir(W + '/haze/three/work')))
+        comp(mt + 'a.vmat_c', f' {mt}a.vtex '); r = t('model/stage_model', '--skin', 'haze/three', '--out', 'work/stage_m1'); ok('model stage, old texture named', r.returncode == 0 and 'skin_old.vtex_c' in r.stdout and 'skin_a.vtex_c' not in r.stdout, r.all)
+
+        # setup: only Blender's own server counts
+        import setup as su
+        ok('right Blender server', su.right_mcp('Args: --directory C:\\x\\blender_mcp\\mcp run blender-mcp') and not su.right_mcp('uvx blender-mcp'))
+
+        # sheet and usage
+        from PIL import Image
+        for i in 'ab': Image.new('RGB', (300, 200), 'red').save(f'{W}/haze/two/work/{i}.png')
+        r = t('sheet', '--skin', 'haze/two', '--out', 'work/s.jpg', 'work/a.png', 'work/b.png'); ok('picture sheet', r.returncode == 0 and Image.open(W + '/haze/two/work/s.jpg').width > 300, r.all)
+        ok('sheet never overwrites its picture', clean(t('sheet', '--skin', 'haze/two', '--out', 'work/a.png', 'work/a.png')))
+        import re
+        lg = f"{tmp}/cc/projects/{re.sub('[^A-Za-z0-9]', '-', os.path.abspath(W))}/s1"; os.makedirs(lg + '/subagents')
+        ln = lambda i, n: json.dumps(dict(message=dict(role='assistant', id=i, model='claude-x', usage=dict(input_tokens=5, cache_creation_input_tokens=n, cache_read_input_tokens=1000, output_tokens=10))))
+        q = json.dumps(dict(message=dict(role='user', content='Skin haze/two. Step model_01_setup')))
+        open(lg + '/subagents/agent-1.jsonl', 'w').write('\n'.join([q, ln('m1', 100), ln('m1', 100), ln('m2', 200)])); open(lg + '.jsonl', 'w').write('\n'.join([q, ln('m3', 50)]))
+        r = subprocess.run([sys.executable, '-B', W + '/tools/usage.py', '--skin', 'haze/two'], capture_output=True, text=True, cwd=W, env=dict(os.environ, CLAUDE_CONFIG_DIR=tmp + '/cc'))
+        ok('usage per step', r.returncode == 0 and 'model_01_setup' in r.stdout and 'lead' in r.stdout and 'total: 3 requests' in r.stdout, r.stdout + r.stderr)
         t('new_skin', '--hero', 'haze', '--skin', 'snd'); x = lambda *a: t('steps', a[0], '--skin', 'haze/snd', *a[1:]); x('init', '--areas', 'sounds'); y = [i['id'] for i in cfg('haze/snd')['steps']]
         ok('a sound skin has no 3D work', y == ['game_01_extract', 'sounds_01_plan', 'sounds_02_make', 'sounds_03_compile', 'model_12_first_build', 'release_01_final'], y); ok('close waits for the end', clean(x('close')))
         while r := json.loads(x('ready').stdout or '[]') or ('CHECKPOINT' in x('status').stdout and 'ask'):
@@ -130,6 +167,27 @@ def main():
         r = t('compile', '--skin', 'haze/snd', '--src', 'source/sounds/final', '--list', 'work/l.txt', '--name', 'x', '--dry-run'); ls = r.stdout.splitlines(); ok('compile plan: loops and images', r.returncode == 0 and [x.endswith('(loop)') for x in ls[1:5]] == [True, False, True, False] and 'a.png ->' in ls[4], r.all)
         r = subprocess.run([sys.executable, '-B', W + '/tools/sound/generate.py', '--check'], capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != 'ELEVENLABS_API_KEY'}); GE = lambda *a: subprocess.run([sys.executable, '-B', W + '/tools/sound/generate.py', *a], capture_output=True, text=True, cwd=W, env=dict(os.environ, ELEVENLABS_API_KEY='x', ELEVENLABS_TEST_URL='http://127.0.0.1:9'))
         for n, a in (('no skin', ('--text', 'x', '--out', 'source/a.wav')), ('out of the skin', ('--skin', 'haze/snd', '--text', 'x', '--out', '../../a.wav'))): k = GE(*a); ok('generate refuses: ' + n, k.returncode == 1 and 'Traceback' not in k.stderr and 'reached' not in k.stderr, k.stderr)
+        gen = lambda n: GE('--skin', 'haze/snd', '--text', 'x', '--out', f'source/{n}.wav'); k = gen('g1'); ok('no approved number: no paid sound', k.returncode == 1 and 'sounds.generations' in k.stderr and 'reached' not in k.stderr, k.stderr)
+        t('steps', 'set', '--skin', 'haze/snd', 'sounds.generations', '2'); k = gen('g1'); ok('under the number it asks ElevenLabs', 'reached' in k.stderr, k.stderr)
+        open(Z + '/source/sounds/generations.log', 'w').write('a\nb\n'); k = gen('g1'); ok('stops at the approved number', k.returncode == 1 and '2 of 2' in k.stderr and 'reached' not in k.stderr, k.stderr)
+        import threading; from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer; asked = []   # a stand-in for ElevenLabs: /ok, /no (refused), /cut (no full answer)
+        mp3 = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=d=0.5', '-f', 'mp3', '-'], capture_output=True).stdout
+
+        class Fake(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length'])); asked.append(self.path); time.sleep(0.5)
+                if self.path.startswith('/cut'): self.close_connection = True; return
+                b = b'no' if self.path.startswith('/no') else mp3; self.send_response(422 if b == b'no' else 200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), Fake); threading.Thread(target=srv.serve_forever, daemon=True).start(); LG = Z + '/source/sounds/generations.log'; taken = lambda: len(open(LG, encoding='utf8').read().splitlines())
+        FG = lambda how, n: subprocess.run([sys.executable, '-B', W + '/tools/sound/generate.py', '--skin', 'haze/snd', '--text', 'x', '--out', f'source/{n}.wav'], capture_output=True, text=True, cwd=W, env=dict(os.environ, ELEVENLABS_API_KEY='x', ELEVENLABS_TEST_URL=f'http://127.0.0.1:{srv.server_port}/{how}'))
+        open(LG, 'w').close(); gen('g2'); ok('never reached ElevenLabs: not counted', taken() == 0)
+        k = FG('no', 'g3'); ok('refused by ElevenLabs: not counted', k.returncode == 1 and '422' in k.stderr and taken() == 0, k.stderr)
+        k = FG('cut', 'g4'); ok('no full answer: stays counted', k.returncode == 1 and 'stays counted' in k.stderr and 'Traceback' not in k.stderr and taken() == 1, k.stderr)
+        open(LG, 'w').close(); asked.clear()
+        with ThreadPoolExecutor(6) as ex: ks = list(ex.map(lambda i: FG('ok', f'p{i}'), range(6)))
+        ok('six at the same time: only the approved two are asked for', len(asked) == 2 and taken() == 2 and sum(k.returncode == 0 for k in ks) == 2, [len(asked), taken()] + [k.stderr[-150:] for k in ks]); srv.shutdown()
         ok('no key: plain message', r.returncode == 1 and '.env' in r.stderr and 'Traceback' not in r.stderr, r.stderr)
 
         # voice
@@ -197,7 +255,7 @@ def main():
                "S = '.'\nprint(list(Path(S).glob('**/*.md')))", "for S in ('.',): print(list(Path(S).glob('**/*.md')))", "T, S = 1, '.'\nprint(list(Path(S).glob('**/*.md')))", "S += '/../..'\nprint(list(Path(S).glob('**/*.md')))", "os.chdir('.')\nprint(list(Path(S).glob('**/*.md')))", "print(list(Path(S).parent.parent.parent.glob('**/*.md')))",
                "print(list((Path(S)/'..'/'..').glob('**/*.md')))", "def f(S): return list(Path(S).glob('**/*.md'))\nf('.')", "glob.glob('**/*.md', root_dir='.', recursive=True)", "R = '.'\nglob.glob(f'{R}/**/*.md', recursive=True)", "glob.glob('/**/*.md' + S)", "def f(a,\n      S): return glob.glob(S + '/**/*.md')", "(S, T) = (os.getcwd(), 1)\nglob.glob(S + '/**/*.md')", "for (i,\n     S) in enumerate(['haze']): glob.glob(S + '/**/*.md')", "Q = 'haze/one'\nglob.glob(Q + '**/*.md', recursive=True)",
                "glob.glob('haze/one' + '**/*.md', recursive=True)", "glob.glob(os.path.join(S, '/**/*.md'))", "print(list(Path(S.split('/')[0]).glob('**/*.md')))", "for a in os.walk(S): print('/')\nfor h in os.listdir('.'): print(h)")]
-        import time   # a hook that runs out of time could let the call through
+        # a hook that runs out of time could let the call through
         for n, c in (('patterns', "glob.glob(S + '/**/*.wav')\n" * 3500), ('one line', 'x = [' + "'a*b', " * 12000 + ']'), ('walk', "for a in os.walk(S): pass\n" + "x = '/'\n" * 12000), ('stars', "x = '" + '*' * 100000 + "'"), ('blank lines', '\n' * 100000)):
             t0 = time.time(); r = code(PY(own + c)[0], 's', **PY(own + c)[1]); ok(f'guard is fast on a long script: {n}', time.time() - t0 < 8 and 'Traceback' not in r.stderr, f'{time.time() - t0:.1f} s {r.stderr[-300:]}')
         os.makedirs(W + '/source/sounds/raw')   # a stray folder is not a skin
@@ -217,6 +275,10 @@ def main():
         r = say('/skin-new haze/my-skin', 'e'); ok('a name with a hyphen opens nothing', 'my_skin' in r.stdout and code('Read', 'e', file_path=W + '/haze/one/SKIN.md').returncode == 2, r.stdout)
         r = say('/skin-open haze/nope', 'h'); ok('a mistyped skin opens nothing', 'no skin haze/nope' in r.stdout and code('Read', 'h', file_path=W + '/haze/one/SKIN.md').returncode == 2, r.stdout)
         r = say('/skin-next haze/nope'); ok('a mistyped name says which skin stays', 'no skin haze/nope' in r.stdout and 'stays on haze/one' in r.stdout, r.stdout); r = say('/skin-fix make the front/back horns bigger', 'i'); ok('a slash in the feedback is no skin', 'no skin front' not in r.stdout, r.stdout)
+        ok('.env stays closed', code('Read', file_path=W + '/.env').returncode == 2 and code('Bash', command='cat .env').returncode == 2); ok('Monitor is a shell too', code('Monitor', command='cat wraith/old/x').returncode == 2)
+        ok('.env by a shell: closed with no skin open, open after the unlock', code('Bash', 'b', command='cat .env').returncode == 2 and code('PowerShell', 'b', command='Get-Content .env').returncode == 2 and code('Bash', 'c', command='ls -la .env').returncode == 0 and code('Bash', 'b', command='cat .env.example').returncode == 0)
+        say('/skin-next haze/one', 'u'); say('/skin-unlock', 'u'); ok('unlocked', code('Read', 'u', file_path=W + '/wraith/old/x').returncode == 0)
+        r = say('/skin-next', 'u'); ok('the next skin command locks again and names the skin', 'on again' in r.stdout and 'haze/one' in r.stdout and code('Read', 'u', file_path=W + '/wraith/old/x').returncode == 2, r.stdout)
         r = say('/skin-finish haze/one undo', 'f'); ok('/skin-finish opens its skin', 'works on haze/one' in r.stdout, r.stdout)
         ok('names the choice when several are open', 'several' in say('/skin-next', 'd').stdout or 'works on haze/two' in say('/skin-next', 'd').stdout)
         # an empty workspace: nothing to hide, so a search is fine

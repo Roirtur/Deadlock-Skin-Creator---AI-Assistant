@@ -17,6 +17,8 @@ Every value that belongs to a skin comes from `<hero>/<skin>/skin.json`; shared 
 | `compile.py` | Copies sources into the CSDK addon, loop markers as in the game's own files, the list images need, voice `encoding.txt`, runs resourcecompiler, log, missing-output check |
 | `stage.py` | New stage = base stage + compiled files; checks everything first, all or nothing; never overwrites; prints changed/added |
 | `refcheck.py` | References inside a stage resolved in the stage or the game; never_edit files flagged |
+| `sheet.py` | Several pictures on one sheet, so an agent looks once |
+| `usage.py` | Tokens per step of a skin, from Claude Code's own logs |
 | `install.py` | Puts a test build into the game, takes it out, shows clashes with other mods. Touches only its own file |
 | `style_reference.py` | One PDF with all playable heroes from the game's own files; `page` gives pages as images |
 | `snapshot.py` | Hash a folder tree to TSV / compare two snapshots (before/after any move or rebuild) |

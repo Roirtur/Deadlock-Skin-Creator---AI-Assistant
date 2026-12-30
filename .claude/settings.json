@@ -1,4 +1,8 @@
 {
+  "env": {
+    "BASH_MAX_OUTPUT_LENGTH": "10000",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "150000"
+  },
   "permissions": {
     "allow": [
       "Bash(tools/.venv/Scripts/python.exe -B tools/steps.py *)",
@@ -38,7 +42,14 @@
       "Bash(tools/.venv/Scripts/python.exe -B tools/model/dmx_counts.py *)",
       "PowerShell(tools/.venv/Scripts/python.exe -B tools/model/dmx_counts.py *)",
       "Bash(tools/.venv/Scripts/python.exe -B tools/model/stage_model.py *)",
-      "PowerShell(tools/.venv/Scripts/python.exe -B tools/model/stage_model.py *)"
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/model/stage_model.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/usage.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/usage.py *)",
+      "Bash(tools/.venv/Scripts/python.exe -B tools/sheet.py *)",
+      "PowerShell(tools/.venv/Scripts/python.exe -B tools/sheet.py *)"
+    ],
+    "deny": [
+      "Read(./.env)"
     ]
   },
   "hooks": {

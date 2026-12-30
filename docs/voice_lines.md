@@ -22,6 +22,7 @@ Only the game's own recordings, processed with DSP. No AI audio, no voice clonin
 - One in-game test of one compiled line before the full batch.
 
 ## Batch
+- Run the batch in the background: it can take longer than one command may. Cut off: the same command with `--resume`.
 - `tools/voice/batch.py --skin H/S --out <test folder>` renders everything with `voice.preset` plus per-line tweaks: the tail fits the
   free space after the speech (at most +150 ms), the fade never starts inside the speech, limiter ceiling -1.8 dBTP, lines under 0.4 s
   measured padded and peak-matched. Without `--out` they go to `voice.masters`; what is there is only replaced with

@@ -263,11 +263,18 @@ def do_blender(check):
     if not info['online']: info = blender_info('online') or info; say('installed' if info['online'] else 'ERROR', 'Blender online access')
 
 
+def right_mcp(text):
+    """Is it Blender's own server (run from its folder with uv)? Another project's server has the same name, but other tools."""
+    return bool(re.search(r'--directory\b.*\bblender-mcp\b', text, re.S))
+
+
 def do_mcp(check):
     """The server that lets Claude drive the open Blender window."""
     claude = shutil.which('claude'); own = os.path.join(L.ROOT, '.mcp.json')
-    there = claude and run('claude', 'mcp', 'get', 'blender', timeout=60, cwd=L.ROOT)[0] == 0 or os.path.isfile(own) and 'blender' in open(own, encoding='utf8').read()
-    if there: say('ok', 'Blender MCP server'); return
+    code, out = run('claude', 'mcp', 'get', 'blender', timeout=60, cwd=L.ROOT) if claude else (1, '')
+    if code and os.path.isfile(own) and '"blender"' in L.read_text(own): code, out = 0, L.read_text(own)
+    if not code and right_mcp(out): say('ok', 'Blender MCP server'); return
+    if not code: say('NEEDS YOU', 'Blender MCP server', 'another server is called "blender", and the workflow needs the one from projects.blender.org. If you don\'t need the other one, remove it (claude mcp remove blender -s user) and run /setup again'); return
     if check: say('MISSING', 'Blender MCP server', MCP_REPO); return
     d = L.norm(os.path.join(L.TOOLS, 'bin', 'blender_mcp'))
     if not os.path.isfile(d + '/mcp/pyproject.toml'):
@@ -335,6 +342,7 @@ def main():
         HAVE[n] = p.strip().strip('"').rstrip('/\\')
     only = [x.strip() for x in a.only.split(',') if x.strip()] or list(PARTS)
     if set(only) - set(PARTS): L.die(f'--only: {", ".join(PARTS)}')
+    if {'game', 'csdk', 'blender'} & set(only): only.append('paths')   # what was found or installed is always written down
     refresh_path()
     for k in PARTS:
         if k not in only: continue

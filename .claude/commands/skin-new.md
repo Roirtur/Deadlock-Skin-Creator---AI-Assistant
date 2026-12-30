@@ -13,7 +13,7 @@ Run tools as `tools/.venv/Scripts/python.exe -B tools/<tool>.py ...` from the wo
    Something missing: stop (A).
 3. **References.** Tell the user in one or two lines what you found, and that drawings, images and videos give much better results than words.
    The hero's looks change, but there are only words, or no picture of the front and the back: say what would help most (front and back drawing first, then side, head, gun, a video or picture
-   per effect) and stop (A) once. They run /skin-new again without adding more: go on, and note it in SKIN.md.
+   per effect), add the line `(asked for pictures: <date>)` at the end of brief.md, and stop (A). That line is already there: don't ask again, go on, and note it in SKIN.md.
    Videos: make the folder `<hero>/<skin>/reference/frames/`, then frames the agents can look at:
    `ffmpeg -i <video> -vf "fps=2,scale=640:-1,tile=4x4" <hero>/<skin>/reference/frames/<name>_%02d.jpg`
 4. No skin.json yet: `tools/new_skin.py --hero <hero> --skin <skin> --name "<name>"`.
@@ -31,5 +31,5 @@ Stop (A): say what is missing or would help, then end with:
 ---
 Waiting for you: <fill in <brief path>: <sections> / add <which images or videos> to <hero>/<skin>/reference/>, then /skin-new <hero>/<skin> again
 Look at: nothing yet   |   Safe to /clear now: yes
-Commands: /skin-next (approve and continue) · /skin-fix "<what to change>" · /skin-status (where am I)
+Commands: /skin-new <hero>/<skin> (go on)
 ---

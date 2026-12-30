@@ -61,15 +61,21 @@ rest: work inside Blender, putting a test build into your game, generating sound
 questions, or auto mode, keeps a wave from waiting for you. Several agents work at once, so stay near for the first minutes of a wave.
 
 ## What it costs
-A whole skin is a lot of work for the AI: 3D is by far the biggest part, sounds and voice are small. There are no measured numbers yet. Good pictures and a clear brief save the
-most, because every 3D fix also redoes the steps built on it; `/skin-fix` tells you before a big one. Check your usage after the first wave (`/usage`).
+A whole skin is a lot of work for the AI: 3D is by far the biggest part, sounds and voice are small. There is no measured total for a whole skin with this version yet.
+`tools/.venv/Scripts/python.exe -B tools/usage.py --skin <hero>/<skin>` shows what your skin has used so far, step by step.
+
+What saves the most:
+- **`/clear` at every stop**, then `/skin-next <hero>/<skin>`. Nothing is lost: everything is in the skin's files. A long session sends all its old text again with every action.
+- **Good pictures and a clear brief.** Every 3D fix also redoes the steps built on it; `/skin-fix` tells you before a big one. Small changes on a finished model (a size, a color) take a short way.
+- **`/model sonnet`** for your own session: it only leads the agents.
+- Few connectors and plugins: your session loads their lists every time (`/context` shows them). The agents don't.
+
+Built in: every agent has only the tools it needs, a small context limit and a limit of turns, and Sonnet does the mechanical 3D steps.
 
 ## The agents
-Your session only leads the agents, so a smaller model is enough for it: `/model sonnet` saves tokens.
-
 | Agent | Model | Work |
 |---|---|---|
-| 2 × `skin-modeler` | Opus 5.6, medium | shapes, gun, weights, UVs, textures, effect models and icons; each has its own half and its own files |
+| `skin-modeler`, `skin-modeler-b` | Opus 5.6, medium (setup, export test and export: Sonnet) | shapes, gun, weights, UVs, textures, effect models and icons; each has its own half and its own files, and only the first one uses the open Blender window |
 | `skin-effects` | Sonnet 5.6, medium | particles |
 | `skin-sound` | Sonnet 5.6, medium | sounds and voice lines |
 | `skin-integrator` | Sonnet 5.6, medium | takes files out of the game, compiles, puts the test build into the game, release |
@@ -86,7 +92,7 @@ After a game update, `tools/style_reference.py build --force` makes it again.
 `.claude/hooks/skin_guard.py` runs before Claude's file and command actions, for the main session and all agents. It refuses everything that reads your other skins, the trash
 folder or your installed mods, so a new skin never copies an old one.
 - `/skin-new`, `/skin-next`, `/skin-fix` and `/skin-open` open only the skin you name.
-- `/skin-unlock` turns the guard off for one session. Use it when Claude should look at older skins or work on the workflow itself, not to make a skin.
+- `/skin-unlock` turns the guard off for one session, until the next `/skin-...` command. Use it when Claude should look at older skins or work on the workflow itself, not to make a skin.
 - It sends nothing anywhere and changes no files, except a small note in `.claude/state/` about which skin is open.
 - It stops normal file access. It isn't a security sandbox.
 

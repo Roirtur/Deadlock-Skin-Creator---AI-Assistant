@@ -8,6 +8,7 @@
   steps.py finish  --skin H/S ID                       running -> waiting for user
   steps.py approve --skin H/S                          every "waiting for user" step of the current wave -> done
   steps.py reopen  --skin H/S ID                       a fix: the step and all finished steps built on it -> todo (--dry: only show them)
+  steps.py reopen  --skin H/S ID --small               a small 3D fix on the finished model (same vertices): one 3D step instead of up to five
   steps.py regions --skin H/S "head and helmet=model_a" "legs and feet=model_b" ...   the body regions and who builds them
                                                        (again = a new split, only while nothing of the regions is built)
   steps.py set     --skin H/S KEY VALUE                one other value of skin.json, e.g. voice.preset source/voice/a.json (JSON or text)
@@ -74,13 +75,18 @@ def ready(steps):
     return out
 
 
+def full(s):
+    """The step is done the normal way again, not as a small fix."""
+    if s.pop('small', None): s.pop('prompt', None)
+
+
 def redo(steps, first):
     """Set every started step that is built on one of `first` back to todo; returns them."""
     again = list(first)
     for s in steps * 2:
         if s not in again and s.get('status') != 'todo' and any(any(n is x for x in again) for n in needs(steps, s)): again.append(s)
     out = again[len(first):]
-    for s in out: s['status'] = 'todo'
+    for s in out: s['status'] = 'todo'; full(s)
     return out
 
 
@@ -94,7 +100,8 @@ def value(skin, x):
 
 def row(steps, s):
     p = f"templates/steps/{s.get('prompt') or s['id']}.md"
-    return dict(id=s['id'], lane=lane(steps, s), agent=CAT['lanes'][lane(steps, s)], prompt=p, **({'region': s['region']} if s.get('region') else {}))
+    m = BY.get(s['id'], {}).get('model')   # a cheaper model than the agent's own, for mechanical steps
+    return dict(id=s['id'], lane=lane(steps, s), agent=CAT['lanes'][lane(steps, s)], prompt=p, **{k: s[k] for k in ('region', 'small') if s.get(k)}, **({'model': m} if m and not s.get('small') else {}))
 
 
 def describe(steps):
@@ -109,7 +116,7 @@ def describe(steps):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('cmd', choices=['list', 'init', 'status', 'ready', 'start', 'finish', 'approve', 'reopen', 'regions', 'set', 'add', 'close', 'unclose'])
-    ap.add_argument('args', nargs='*'); ap.add_argument('--skin'); ap.add_argument('--areas', default=''); ap.add_argument('--dry', action='store_true')
+    ap.add_argument('args', nargs='*'); ap.add_argument('--skin'); ap.add_argument('--areas', default=''); ap.add_argument('--dry', action='store_true'); ap.add_argument('--small', action='store_true')
     a = ap.parse_args()
     if a.cmd == 'list':
         for d in L.skin_dirs():
@@ -127,6 +134,7 @@ def main():
         L.die(f'{a.skin} has no skin.json yet: run /skin-new first')
     skin = L.load(a.skin); need = dict(start=1, finish=1, reopen=1, set=2).get(a.cmd)
     if need and len(a.args) != need: L.die(f'{a.cmd} needs {need} argument(s)')
+    if a.cmd in ('status', 'ready', 'approve', 'init', 'close', 'unclose') and a.args: L.die(f'{a.cmd} takes nothing more ("{" ".join(a.args)}"): a choice of the user goes into progress.md')
     if a.cmd == 'add' and len(a.args) < 2: L.die('add needs a key and at least one value')
     if a.cmd in ('status', 'ready'):
         steps = skin.own.get('steps') or []
@@ -168,15 +176,25 @@ def main():
             if one['status'] != 'running': L.die(f"{one['id']} is {one['status']}, not running")
             if one['id'] == 'model_03_plan' and any(s['id'] == 'model_04_regions' for s in steps): L.die('the plan has no body regions yet: steps.py regions "<region>=model_a" "<region>=model_b" ... first')
             one['status'] = 'waiting for user'
+            if one['id'] == 'game_01_extract': cfg['game_version'] = L.game_version(skin)   # setup_check says when Deadlock was updated since
         elif a.cmd == 'approve':
             run = [s['id'] for s in steps if s.get('status') == 'running']
             if run: L.die(f'still running: {", ".join(run)}: finish these first')
-            if ready(steps) and not a.args: L.die(f'the wave is not complete yet. {describe(steps)}')
+            if ready(steps): L.die(f'the wave is not complete yet. {describe(steps)}')
             w = current(steps)
             for s in steps:
                 if s.get('status') == 'waiting for user' and wave(steps, s) == w: s['status'] = 'done'
         elif a.cmd == 'reopen':
-            again = [one] + redo(steps, [one]); one['status'] = 'todo'
+            if a.small:
+                ex = next((s for s in steps if s['id'] == 'model_11_final_export'), None)
+                if kind(one) not in ('model_04_regions', 'model_07_gun', 'model_08_fit_pass', 'model_09_weights', 'model_10_uvs_textures'): L.die(f"--small is only for body regions, gun, fit, weights and textures, not {one['id']}")
+                if not ex or not finished(ex): L.die('--small needs a finished model (model_11_final_export): reopen the step the normal way')
+                what = one['id']; one = ex
+            again = [one] + redo(steps, [one]); one['status'] = 'todo'; full(one)
+            if not a.small and kind(one).startswith('model') and kind(one) < 'model_11':   # a small fix that was waiting is part of the normal redo now
+                for s in steps:
+                    if s['id'] == 'model_11_final_export' and s.get('status') == 'todo': full(s)
+            if a.small: one.update(small=what, prompt='model_small_fix')
             big = sum(lane(steps, s).startswith('model') for s in again)
             print(f"{'would be ' if a.dry else ''}to do again:", ', '.join(s['id'] for s in steps if s in again), f'({len(again)} steps, {big} of them 3D work, the expensive kind)')
             if a.dry: return

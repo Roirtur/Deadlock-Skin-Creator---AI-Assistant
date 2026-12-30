@@ -1,6 +1,12 @@
 # Model pipeline
 
-Rules: CLAUDE.md "Model pipeline". What went wrong before and why: docs/lessons.md. `<blender>` = the path "blender" in tools/defaults.local.json.
+What went wrong before and why: docs/lessons.md. `<blender>` = the path "blender" in tools/defaults.local.json.
+
+## Rules
+- Modify the hero, don't model from zero. NEVER move, rename or delete hero bones; never change hitboxes, attachments or camera values. One exception: the setup step deletes all
+  `$cloth` bones and `$cloth` vertex groups, because they can crash ModelDoc.
+- The working file is what `tools/names.py latest` gives. A view is missing: use the hero's own shape for it and say so. Left = the hero's own left.
+- Object names: lowercase letters, digits and underscores; the original mesh names only at the final export.
 
 ## Setup
 1. The hero's files are in reference/game_original/ (step game_01_extract): `vmdl/` holds the .vmdl, mesh DMX files, animation clips and materials

@@ -8,15 +8,15 @@
  },
  "lanes": {
   "model_a": "skin-modeler",
-  "model_b": "skin-modeler",
+  "model_b": "skin-modeler-b",
   "effects": "skin-effects",
   "sound": "skin-sound",
   "build": "skin-integrator"
  },
  "steps": [
   {"id": "game_01_extract", "wave": 1, "lane": "build", "area": "always", "needs": []},
-  {"id": "model_01_setup", "wave": 1, "lane": "model_a", "area": "model", "needs": ["game_01_extract"]},
-  {"id": "model_02_dmx_test", "wave": 1, "lane": "model_a", "area": "model", "needs": ["model_01_setup"]},
+  {"id": "model_01_setup", "model": "sonnet", "wave": 1, "lane": "model_a", "area": "model", "needs": ["game_01_extract"]},
+  {"id": "model_02_dmx_test", "model": "sonnet", "wave": 1, "lane": "model_a", "area": "model", "needs": ["model_01_setup"]},
   {"id": "model_03_plan", "wave": 1, "lane": "model_a", "area": "model", "needs": ["model_01_setup"]},
   {"id": "effects_01_inventory", "wave": 1, "lane": "effects", "area": "effects", "needs": ["game_01_extract"]},
   {"id": "sounds_01_plan", "wave": 1, "lane": "sound", "area": "sounds", "needs": ["game_01_extract"]},
@@ -31,7 +31,7 @@
   {"id": "model_09_weights", "wave": 3, "lane": "model_a", "area": "model", "needs": ["model_08_fit_pass"]},
   {"id": "model_10_uvs_textures", "wave": 3, "lane": "model_b", "area": "model", "needs": ["model_08_fit_pass"]},
   {"id": "sounds_03_compile", "wave": 3, "lane": "build", "area": "sounds", "needs": ["sounds_02_make"]},
-  {"id": "model_11_final_export", "wave": 3, "lane": "model_a", "area": "model", "needs": ["model_09_weights", "model_10_uvs_textures", "model_02_dmx_test"]},
+  {"id": "model_11_final_export", "model": "sonnet", "wave": 3, "lane": "model_a", "area": "model", "needs": ["model_09_weights", "model_10_uvs_textures", "model_02_dmx_test"]},
   {"id": "model_12_first_build", "wave": 3, "lane": "build", "area": "always", "needs": ["model_11_final_export", "effects_03_particles", "sounds_03_compile", "voice_02_apply"]},
   {"id": "release_01_final", "wave": 4, "lane": "build", "area": "always", "needs": ["model_12_first_build"]}
  ]

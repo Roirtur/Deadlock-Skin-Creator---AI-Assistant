@@ -29,13 +29,11 @@
   "hero_events": "hero/{{HERO}}.vsndevts",
   "event_prefix": "",
   "loop_regex": "(_lp|_loop)(_?\\d+)?$",
-  "sources_v1": null,
-  "sources_v3": null
+  "generations": null
  },
  "voice": {
   "files": null,
   "preset": null,
-  "batch": null,
   "ceiling": null,
   "masters": null,
   "originals": null,

@@ -47,7 +47,7 @@ def one(job):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--skin', required=True); ap.add_argument('--out'); ap.add_argument('--force', action='store_true'); ap.add_argument('--resume', action='store_true')
-    ap.add_argument('--only', nargs='*'); ap.add_argument('--list'); ap.add_argument('--workers', type=int, default=max(1, (os.cpu_count() or 4) - 2))
+    ap.add_argument('--only', nargs='*'); ap.add_argument('--list'); ap.add_argument('--workers', type=int, default=min(60, max(1, (os.cpu_count() or 4) - 2)))   # Windows allows 61
     a = ap.parse_args(); skin = L.load(a.skin)
     K = dict(PARAMS, **skin.get('voice.batch_params', {}))
     lf = (a.list if os.path.isfile(a.list) else skin.rel(a.list)) if a.list else skin.path('voice.files')

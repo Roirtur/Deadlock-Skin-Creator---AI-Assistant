@@ -5,13 +5,13 @@
 From skin.json model.*: the compiled .vmdl_c comes from the CS2 addon (model.work_vmdl + _c, shipped under
 model.ship_as) when cs2.addon is set, otherwise from the CSDK addon; materials and textures are every
 compiled file in the CSDK addon whose path matches model.materials_regex. Everything else in the addon is
-listed as left out. Then each reference inside the stage is checked against the stage and the game VPK.
+listed as left out. Each reference is checked first: one that is nowhere stops it and nothing is written.
 Never overwrites --out.
 """
 import argparse, os, re, shutil, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import skinlib as L
-from refcheck import REF
+import refcheck as R
 import stage as S
 
 
@@ -31,19 +31,17 @@ def main():
     try:
         for s, d in [(os.path.join(g, r), r) for r in keep] + [(src, skin.get('model.ship_as'))]:
             os.makedirs(os.path.dirname(os.path.join(tmp, d)), exist_ok=True); shutil.copy2(s, os.path.join(tmp, d))
+        game = L.game_index(skin); ext, old, miss = R.check(skin, tmp, game)
+        if miss: L.die('these files are named but are nowhere (nothing was written; fix the material or the model and run it again):\n  ' + '\n  '.join(sorted(miss)))
+        have = {f.lower() for f in L.walk(tmp)}; used = {y for f in L.walk(tmp) if not f.endswith('.vtex_c') for x in R.refs(os.path.join(tmp, f)) for y in (x, 'materials/' + x)}
         S.publish(tmp, out)
     finally:
         if os.path.isdir(tmp): shutil.rmtree(tmp, ignore_errors=True)
-    game = L.game_index(skin); have = {f.lower() for f in L.walk(out)}; ext, miss = set(), set()
-    for f in L.walk(out):
-        if f.endswith('.vtex_c'): continue
-        for x in REF.findall(open(os.path.join(out, f), 'rb').read()):
-            x = x.decode().lower() + '_c'
-            if x not in have: (ext if x in game else miss).add(x)
     print(len(have), 'files in', out, '| left out of the addon:', len(left))
-    print('from the game:', *sorted(ext), sep='\n  '); print('MISSING:', *sorted(miss), sep='\n  ')
+    print(len(ext), 'references are in the game;', len(old), 'dead links of the game itself (fine)')
+    left_over = sorted(have - used - {skin.get('model.ship_as').lower()})
+    if left_over: print('named by no file here (old textures? they go into the build too and only make it bigger):', *left_over, sep='\n  ')
     print('replaces a game file:', skin.get('model.ship_as').lower() in game)
-    sys.exit(1 if miss else 0)
 
 
 if __name__ == '__main__':
