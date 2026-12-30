@@ -95,12 +95,12 @@ def known():
 
 
 def declared(name, inside):
-    """The path the user gave for a program, as a folder that holds `inside` (they may name the .exe, the folder or the one above it)."""
+    """The path the user gave for a program, as a folder that holds `inside` (they may name the .exe, the folder, the one above it or the Steam library)."""
     p = HAVE.get(name)
     if not p: return None
     p = L.norm(p).rstrip('/'); up = [p]
     for _ in range(4): up.append(os.path.dirname(up[-1]))
-    return next((L.norm(d) for d in up + sorted(glob.glob(glob.escape(p) + '/*')) if d and os.path.isfile(os.path.join(d, inside))), None)
+    return next((L.norm(d) for d in up + sorted(glob.glob(glob.escape(p) + '/*')) + sorted(glob.glob(glob.escape(p) + '/steamapps/common/*')) + sorted(glob.glob(glob.escape(p) + '/common/*')) if d and os.path.isfile(os.path.join(d, inside))), None)
 
 
 def asked(name, label):
@@ -128,13 +128,14 @@ def steam_apps(app):
 
 def find_steam():
     import winreg
+    if declared('steam', 'steam.exe'): return True
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam') as k: return os.path.isdir(winreg.QueryValueEx(k, 'SteamPath')[0])
     except OSError: return False
 
 
 def find_game():
-    if HAVE.get('deadlock'): return declared('deadlock', 'game/citadel/pak01_dir.vpk')
+    if declared('deadlock', 'game/citadel/pak01_dir.vpk'): return declared('deadlock', 'game/citadel/pak01_dir.vpk')
     for p in (known().get('game', {}).get('root'), steam_apps(1422450)):
         if p and os.path.isfile(os.path.join(p, 'game/citadel/pak01_dir.vpk')): return L.norm(p)
     return None
@@ -179,7 +180,7 @@ def do_programs(check):
 
 def do_game(check):
     g = find_game()
-    if g: say('ok', 'Deadlock', g); return
+    if g: say('ok', 'Deadlock', g + (f' (not at {HAVE["deadlock"]} as you said, found here)' if HAVE.get('deadlock') and not declared('deadlock', 'game/citadel/pak01_dir.vpk') else '')); return
     if not check and asked('deadlock', 'Deadlock'): return
     say('NEEDS YOU', 'Deadlock', 'install it in Steam (your Steam account must have access to the game), then run /setup again')
     if not check and find_steam(): os.startfile('steam://install/1422450')
@@ -330,7 +331,8 @@ def main():
         n, _, p = x.partition('='); n = n.strip().lower()
         if n == 'nothing': continue
         if n not in ('steam', 'deadlock', 'modmanager', 'blender', 'csdk'): L.die(f'--have: "{n}" is not one of steam, deadlock, modmanager, blender, csdk, nothing')
-        HAVE[n] = p.strip().strip('"')
+        if '"' in p.strip().strip('"') or ' --' in p: L.die(f'--have {n}: the path ran into the next option. Write paths with / and without a slash at the end: "{n}=D:/Folder"')
+        HAVE[n] = p.strip().strip('"').rstrip('/\\')
     only = [x.strip() for x in a.only.split(',') if x.strip()] or list(PARTS)
     if set(only) - set(PARTS): L.die(f'--only: {", ".join(PARTS)}')
     refresh_path()

@@ -25,7 +25,16 @@ function Test-Venv {
 
 Update-SessionPath
 if (-not (Test-Venv)) {
-    if ($check) { Write-Output 'MISSING  Python environment (tools/.venv): run setup without --check first'; exit 1 }
+    if ($check) {
+        Write-Output 'MISSING  Python environment (tools/.venv)'
+        foreach ($c in 'git', 'ffmpeg') { if (Get-Command $c -ErrorAction SilentlyContinue) { Write-Output "ok        $c" } else { Write-Output "MISSING   $c" } }
+        $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
+        if ($steam -and (Test-Path $steam)) { Write-Output "ok        Steam: $steam" } else { Write-Output 'MISSING   Steam' }
+        $b = Get-ChildItem "$env:ProgramFiles\Blender Foundation\Blender *\blender.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+        if ($b) { Write-Output "ok        Blender: $($b.FullName)" } else { Write-Output 'MISSING   Blender in its usual place' }
+        Write-Output 'The rest (Deadlock, CSDK, add-ons, paths) can be checked once setup has made the Python environment.'
+        exit 1
+    }
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
         if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
             Write-Output 'NEEDS YOU  winget is missing: install "App Installer" from the Microsoft Store, then run /setup again'

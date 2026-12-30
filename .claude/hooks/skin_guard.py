@@ -31,7 +31,7 @@ def skins():
         if h in SKIP or h.startswith('.') or not os.path.isdir(f'{ROOT}/{h}'): continue
         for s in os.listdir(f'{ROOT}/{h}'):
             d = f'{ROOT}/{h}/{s}'
-            if not os.path.isdir(d): continue
+            if not (os.path.isfile(d + '/skin.json') or os.path.isfile(d + '/brief.md')): continue   # any other folder is not a skin
             names = set()
             try:
                 with open(d + '/skin.json', encoding='utf-8-sig') as f: c = json.load(f)
@@ -77,7 +77,11 @@ def on_prompt(ev):
     args = m[2] or ''
     if m[1] == 'skin-fix': args = re.sub(r'"[^"]*"|“[^”]*”', ' ', args)   # words inside the feedback never choose the skin
     names = [f'{a}/{b}' for a, b in NAME.findall(args.lower().replace('\\', '/')) if a not in SKIP]
-    if m[1] != 'skin-new': names = [n for n in names if n in skins()]
+    if m[1] != 'skin-new':
+        typed, names = names, [n for n in names if n in skins()]
+        if m[1] in ('skin-fix', 'skin-next'): typed = [n for n in typed if os.path.isdir(f"{ROOT}/{n.split('/')[0]}")]   # "front/back" in the user's words is no skin
+        if typed and not names:
+            print(f'Skin guard: there is no skin {typed[0]}, ' + (f"this session stays on {st['skin']}" if st.get('skin') else 'so none was opened') + f'. Tell the user; the skins are: {", ".join(skins()) or "none yet"}.'); return
     if not names and m[1] == 'skin-new':
         print('Skin guard: no skin chosen. Write /skin-new <hero>/<skin> with only lowercase letters, digits and _ (my_skin, not my-skin). Tell the user, start nothing.'); return
     if not names and st.get('skin'): return
@@ -186,20 +190,60 @@ class Guard:
             if not self.active or not re.match(r'/' + re.escape(self.active) + r'(?![\w-])', m[1] or ''): self.no('_trash/ (yours is _trash/<hero>/<skin>/)')
         if 'prompt_examples' in t: self.no('prompts of an older skin')
 
+    def at_home(self, expr, text, cwd):
+        """Is this piece of code surely a folder in the open skin or a free folder: 'haze/one/work', Path('...'), or a name that is only ever set to such a text?"""
+        if len(text) > 12000 or re.search(r'chdir|setattr|globals|exec\(|eval\(', text): return False   # long code: only the strict rules, so this hook stays fast
+        lit = r"""[rR]?(['"])([^'"\n]+)\1"""; e = expr.strip(); m = re.fullmatch(r'(?:pathlib\.)?Path\((.*)\)', e)
+        if m: e = m[1].strip()
+        m = re.fullmatch(lit, e)
+        if m:
+            p = absolute(m[2], cwd)
+            return '..' not in m[2] and any(p == f or p.startswith(f + '/') for f in [f'{self.root}/{x}' for x in ((self.active,) if self.active else ()) + OPEN])
+        if not re.fullmatch(r'[A-Za-z_]\w*', e): return False
+        sets = re.findall(r'(?<![\w.])' + e + r'\s*(?:=(?!=)|:=|\+=|/=|,[^=\n;()]*=(?!=))', text); plain = re.findall(r'(?:^|[;\n])\s*' + e + r'\s*=(?!=)\s*([^;\n#]+)', text)
+        if not plain or len(sets) != len(plain) or re.search(r'\bfor\b(?:(?!\bin\b)[^:]){0,300}?\b' + e + r'\b|[(\[][^()\[\]=]{0,200}\b' + e + r'\b[^()\[\]=]{0,200}[)\]]\s*=(?!=)|\bas\s+' + e + r'\b|\bdef\b[^)]{0,300}\b' + e + r'\b|\blambda\b[^:\n]*\b' + e + r'\b|,\s*' + e + r'\s*=', text): return False
+        return all(not re.fullmatch(r'(?:Path\()?\s*' + e + r'\s*\)?', x.strip()) and self.at_home(x, text, cwd) for x in plain)
+
+    def anchored(self, q, before, after, text, cwd):
+        """Does the code around the pattern q put it below a folder that is at_home? before, after: the line around it."""
+        if len(text) > 12000: return False
+        one = r"""((?:pathlib\.)?(?:Path\()?\s*(?:[rR]?(?:'[^'\n]*'|"[^"\n]*")|[A-Za-z_]\w*)\s*\)?)"""
+        for rx in (r'(?<![\w.\])/+])' + one + r'\s*\.r?glob\(\s*$', r'\bi?glob\(\s*' + one + r'\s*\+\s*$', r'\bi?glob\(\s*os\.path\.join\(\s*' + one + r"""\s*,(?:\s*'[^'\n./\\:][^'\n:]*'\s*,|\s*"[^"\n./\\:][^"\n:]*"\s*,)*\s*$"""):
+            m = re.search(rx, before)
+            if m and before.rstrip().endswith('+') and q[0] not in '\\/':   # folder + '**': without a / between them it also means haze/one2
+                e = m[1].strip(); ends = [e] if e[-1] in '\'"' else re.findall(r'(?<![\w.])' + re.escape(e) + r'\s*=\s*([^;\n#]+)', text)
+                if not ends or not all(re.search(r'[\\/][\'"]\s*$', x) for x in ends): continue
+            if m and self.at_home(m[1], text, cwd): return True
+        m = re.match(r'[^()\n]*\broot_dir\s*=\s*' + one + r'\s*[,)]', after)
+        return bool(m and re.search(r'\bi?glob\(\s*$', before) and self.at_home(m[1], text, cwd))
+
+    def walks_at_home(self, text, cwd):
+        """Every call that walks folders starts in a folder that is at_home."""
+        if re.search(r'\brglob\b|\biterdir\b', text): return False
+        calls = re.findall(r'\b(?:walk|listdir|scandir)\b(\(\s*[^(),\n]*(?:\([^()\n]*\))?\s*[,)])?', text)
+        return bool(calls) and all(c and self.at_home(c[1:-1], text, cwd) for c in calls)
+
     def script(self, text, cwd):
         """Code (python, bpy...) inside a tool call: names and wildcards in its strings."""
         self.raw(text)
-        for q in re.findall(r'''["']([^"'\n]*[*?][^"'\n]*)["']''', text):
+        for m in re.finditer(r'''["']([^"'\n*?]*[*?][^"'\n]*)["']''', text):
+            q = m[1]; a = text.rfind('\n', 0, m.start()) + 1; z = (text + '\n').index('\n', m.end())
+            before = text[a:m.start()]; f = re.match(r'\{([A-Za-z_]\w*)\}[\\/][^{}]*$', q)
+            if f and '..' not in q and re.search(r'(?<!\w)[rR]?[fF][rR]?$', before) and self.at_home(f[1], text, cwd): continue   # f'{own folder}/**/*.wav'
+            if '..' not in q and not re.match(r'[A-Za-z]:', q) and (q[0] not in '\\/' or before.rstrip().endswith('+')) and self.anchored(q, before, text[m.end():z], text, cwd): continue   # Path(own folder).glob('**/*.wav')
+            if '**' in q and '{' in q and ('/' in q or '\\' in q): self.no(f'{q} (start it from your skin folder, written out)')
             if '/' in q or '\\' in q: self.wild(q, cwd)
         if re.search(r'os\.walk|rglob|os\.listdir|scandir|iterdir', text):
+            own = self.walks_at_home(text, cwd)
             for q in re.findall(r'''["']([^"'\n]+)["']''', text):
+                if own and re.fullmatch(r'[\\/]+', q): continue   # only a separator
                 p = absolute(q, cwd)
                 if p == self.root or p == cwd.lower() == self.root or any(d.startswith(p + '/') for d in self.dirs[:len(self.others)]): self.no(f'a walk through {q}')
 
     def shell(self, text, cwd):
         self.raw(text)
         # text handed to a program (heredocs, PowerShell here-strings) is code, not shell: only the names and strings in it count
-        for rx in (r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\s*\2\s*(?=\n|$)", r"@(['\"])()\r?\n(.*?)\r?\n\1@"):
+        for rx in (r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2[ \t]*(?=\r?\n|$)", r"@(['\"])()\r?\n(.*?)\r?\n\1@"):
             for m in re.finditer(rx, text, re.S): self.script(m[3], cwd)
             text = re.sub(rx, ' ', text, flags=re.S)
         for seg in segments(text):
@@ -207,6 +251,7 @@ class Guard:
             if not seg: continue
             verb = os.path.basename(seg[0]).lower().removesuffix('.exe'); args = seg[1:]
             skip = bool(NO_TRASH.search(' '.join(seg)))
+            if verb in LISTS: args = [x for i, x in enumerate(args) if not (i and re.fullmatch(r'-(filter|include|exclude)', args[i - 1], re.I) and '/' not in x)]   # a file name filter, not a path
             flags = [x for x in args if x.startswith('-')]; words = [x for x in args if not x.startswith('-')]
             low = [f.lower() for f in flags]; known = verb in LISTS | SEARCH | DEEP
             if verb == 'git' and words[:1] == ['grep']: continue   # git only knows the shared workflow files

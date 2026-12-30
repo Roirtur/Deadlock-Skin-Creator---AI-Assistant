@@ -3,7 +3,7 @@
   compile.py --skin H/S --src DIR --list FILES.txt --name NAME [--encoding voice] [--addon EXTRA] [--dry-run]
 
 DIR mirrors game paths (DIR/sounds/abilities/x/y.wav). FILES.txt holds game paths, one per line, with
-or without extension (a .vsnd_c line is mapped to its .wav source). For each file:
+or without extension (a .vsnd_c line is mapped to its .wav source; what stands behind "->" is only for stage.py). For each file:
   1. copy the source into the addon (content side) at the same game path;
      a sound whose original in the game loops gets a WAV 'smpl' loop marker (start 0, end = last sample); only a sound the game
      doesn't have goes by its name (sounds.loop_regex); images (panorama/images/x.png) are named in panorama/image_compiler.vdata,
@@ -71,7 +71,7 @@ def main():
     lf = a.list if os.path.isfile(a.list) else skin.rel(a.list)
     if not os.path.isfile(lf): L.die(f'list file missing: {a.list}')
     for line in L.read_text(lf).splitlines():
-        p = line.strip().replace('\\', '/')
+        p = line.partition('->')[0].strip().strip('"').replace('\\', '/')   # a build list may rename: a_png.vtex_c -> a_psd.vtex_c
         if not p or p.startswith('#'): continue
         stem, ext = os.path.splitext(p)
         m = re.fullmatch(r'(panorama/images/.+)_(png|psd)', stem)

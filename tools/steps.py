@@ -11,7 +11,7 @@
   steps.py regions --skin H/S "head and helmet=model_a" "legs and feet=model_b" ...   the body regions and who builds them
                                                        (again = a new split, only while nothing of the regions is built)
   steps.py set     --skin H/S KEY VALUE                one other value of skin.json, e.g. voice.preset source/voice/a.json (JSON or text)
-  steps.py close   --skin H/S                          the skin is finished: nothing of it changes any more
+  steps.py close   --skin H/S                          the skin is finished: nothing of it changes any more (also approves the release)
   steps.py unclose --skin H/S                          open a finished skin again
   steps.py add     --skin H/S KEY VALUE [VALUE ...]    add to a list of skin.json, e.g. effects.never_edit particles/x/shared.vpcf
 
@@ -120,6 +120,7 @@ def main():
         return
     if not a.skin: L.die('--skin <hero>/<skin> is required')
     d = a.skin if os.path.isabs(a.skin) else os.path.join(L.ROOT, a.skin)
+    if not os.path.isdir(d) and not a.skin.endswith('.json'): L.die(f'there is no skin {a.skin}. The skins: {", ".join(L.skin_dirs()) or "none yet"}')
     if os.path.isdir(d) and not os.path.isfile(os.path.join(d, 'skin.json')):
         if a.cmd == 'ready': print('[]'); return
         if a.cmd == 'status': print('only a brief so far: fill it in, then /skin-new'); return
@@ -141,6 +142,8 @@ def main():
             L.write_json(skin.file, cfg); print('open again'); return
         if cfg.get('status') == 'finished': L.die('this skin is finished: the user has to open it again first (/skin-finish <hero>/<skin> undo)')
         if a.cmd == 'close':
+            for s in steps:   # closing the skin approves the release the user was just shown
+                if s['id'] == 'release_01_final' and s.get('status') == 'waiting for user': s['status'] = 'done'
             left = [s['id'] for s in steps if s.get('status') != 'done']
             if left: L.die(f'not done yet: {", ".join(left)}')
             cfg['status'] = 'finished'; L.write_json(skin.file, cfg); print('finished: nothing of this skin changes any more'); return

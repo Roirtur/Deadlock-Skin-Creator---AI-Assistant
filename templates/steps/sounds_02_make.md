@@ -1,6 +1,6 @@
 # Sounds: make
 
-Follow reports/sound_plan.md. Generate the sounds (`tools/sound/generate.py --text "..." --out <file>`, prompts as in the sound-effects skill; "Video game sound effect, ..." with what happens in the ability; length
+Follow reports/sound_plan.md. Generate the sounds (`tools/sound/generate.py --skin <hero>/<skin> --text "..." --out source/sounds/raw/<name>.wav`, prompts as in the sound-effects skill; "Video game sound effect, ..." with what happens in the ability; length
 close to the original; `--loop` for loops) or take the user's files. Several numbered originals: 3-4 different takes spread over the names.
 Keep raw takes in source/sounds/raw/ and note the chosen one per file.
 Edit with numpy/scipy and ffmpeg into source/sounds/final/<game path>/<original name>.wav: same rate and channels as the original, 16-bit,

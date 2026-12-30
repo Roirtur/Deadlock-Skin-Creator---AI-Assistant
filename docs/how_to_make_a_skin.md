@@ -32,7 +32,7 @@ At every stop you get a few lines, what to look at, and the commands:
 - `/skin-next`: you approve everything shown; the next wave starts.
 - `/skin-fix "what to change"`: only that changes (and what is built on it), then you look again. You can add a new picture and name it in the text.
 - `/skin-status`: where the skin is and what's next.
-- `/skin-finish`: closes the skin when it is uploaded.
+- `/skin-finish`: after the last stop, approves the release and closes the skin. `/skin-finish <hero>/<skin> undo` opens it again.
 
 A choice goes behind the command, for example `/skin-next variant 4` for the voice sample you like.
 

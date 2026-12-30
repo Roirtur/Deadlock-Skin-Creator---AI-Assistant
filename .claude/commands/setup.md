@@ -13,7 +13,7 @@ The user's message: $ARGUMENTS
    > Nothing installed yet? Type `/setup nothing`.
    > What you don't mention counts as not installed: if it isn't found in its usual place, it gets installed.
 2. Turn the message into the option `--have`: `NAME=PATH`, or only `NAME` when they don't know where. Names: steam, deadlock, modmanager, blender, csdk; or `nothing`.
-   Example: `--have steam deadlock "blender=D:/Apps/Blender 5.3" "csdk=E:/Reduced_CSDK_13"`. Use only what they said, never guess a path.
+   Example: `--have steam deadlock "blender=D:/Apps/Blender 5.3" "csdk=E:/Reduced_CSDK_13"`. Use only what they said, never guess a path. Always write paths with `/` and without a slash at the end, whatever the user typed.
    Say in one short list how you understood it: has / doesn't have / not mentioned. Really unclear: ask one question and stop.
 3. Say in one line: the first time can take up to an hour (the CSDK is 1.7 GB), Windows may ask for permission a few times, and Blender must be closed.
    Until the Python environment is there, Claude Code may show "hook failed" notices: that is the guard, which needs it. They stop by themselves.
